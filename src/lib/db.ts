@@ -16,7 +16,7 @@ import path from "node:path";
  * ini, setiap reload bisa membuka koneksi SQLite baru secara berlebihan.
  */
 const globalForDb = globalThis as unknown as {
-  __todoSqliteDb?: Database.Database;
+  __jurnalTradingSqliteDb?: Database.Database;
 };
 
 /**
@@ -130,8 +130,8 @@ function initializeSchema(db: Database.Database): void {
  * @returns Instance `Database.Database` dari `better-sqlite3`.
  */
 export function getDb(): Database.Database {
-  if (globalForDb.__todoSqliteDb) {
-    return globalForDb.__todoSqliteDb;
+  if (globalForDb.__jurnalTradingSqliteDb) {
+    return globalForDb.__jurnalTradingSqliteDb;
   }
 
   const dbPath = resolveDatabasePath();
@@ -146,6 +146,6 @@ export function getDb(): Database.Database {
   initializeSchema(db);
 
   // Simpan instance ke globalThis agar dipakai ulang oleh request berikutnya.
-  globalForDb.__todoSqliteDb = db;
+  globalForDb.__jurnalTradingSqliteDb = db;
   return db;
 }

@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json(
-      { message: "Email berhasil diverifikasi! Sekarang semua fitur Todo List sudah aktif." },
+      { message: "Email berhasil diverifikasi! Sekarang semua fitur Jurnal Trading sudah aktif." },
       { status: 200 }
     );
   } catch (error) {
