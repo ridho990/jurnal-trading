@@ -1,11 +1,10 @@
 /**
- * Komponen widget chart harga real-time GRATIS menggunakan TradingView
+ * Komponen widget chart harga saham real-time GRATIS menggunakan TradingView
  * Advanced Chart Embed (`embed-widget-advanced-chart.js`).
  *
  * Keunggulan integrasi ini:
  * - 100% gratis tanpa API key backend
- * - Mendukung saham Indonesia (`IDX:BBCA`, `IDX:BBRI`, dll.), saham US (`NASDAQ:NVDA`),
- *   crypto (`BINANCE:BTCUSDT`), forex (`FX:EURUSD`), dan komoditas (`OANDA:XAUUSD`)
+ * - Mendukung saham Indonesia (`IDX:BBCA`, `IDX:BBRI`, dll.) dan saham US (`NASDAQ:NVDA`, `NASDAQ:AAPL`)
  * - Dilengkapi candlestick, indikator teknikal, dan drawing tools untuk garis Support/Resistance
  */
 "use client";
@@ -14,22 +13,22 @@ import { useEffect, useRef } from "react";
 
 /** Properti komponen `TradingViewChart`. */
 interface TradingViewChartProps {
-  /** Simbol dalam format TradingView, contoh: `IDX:BBCA` atau `BINANCE:BTCUSDT`. */
+  /** Simbol saham dalam format TradingView, contoh: `IDX:BBCA` atau `NASDAQ:AAPL`. */
   tradingViewSymbol: string;
-  /** Tinggi container chart dalam piksel (default `480`). */
-  height?: number;
+  /** Kelas tinggi responsif Tailwind (default: mobile `h-[400px]`, tablet `sm:h-[480px]`, desktop `lg:h-[560px]`). */
+  heightClassName?: string;
 }
 
 /**
  * Merender chart candlestick interaktif TradingView secara dinamis setiap kali
  * `tradingViewSymbol` berubah.
  *
- * @param props Berisi `tradingViewSymbol` dan opsional `height`.
+ * @param props Berisi `tradingViewSymbol` dan opsional `heightClassName`.
  * @returns Elemen wrapper widget TradingView.
  */
 export function TradingViewChart({
   tradingViewSymbol,
-  height = 480,
+  heightClassName = "h-[400px] sm:h-[480px] lg:h-[560px]",
 }: TradingViewChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -76,8 +75,7 @@ export function TradingViewChart({
 
   return (
     <div
-      className="tradingview-widget-container w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white"
-      style={{ height }}
+      className={`tradingview-widget-container w-full overflow-hidden rounded-2xl border border-slate-200/80 bg-white ${heightClassName}`}
       ref={containerRef}
     />
   );

@@ -1,12 +1,14 @@
 /**
- * Komponen utama ruang kerja Jurnal Trading (`JournalWorkspace`) dengan desain
- * dashboard modern:
- * - Sidebar kiri terstruktur (`Dashboard`, `Rencana & Jurnal`, `Chart Harga`, `Rekapan Performa`)
- * - Top bar dengan breadcrumb, pencarian global, dan tombol Export CSV
- * - 3 kartu KPI pastel (Total PnL, Win Rate, Rencana Aktif)
- * - Grafik analitik kurva halus (`PerformanceAreaChart`) & breakdown pasar bergaris
- * - Tabel rencana & eksekusi yang bersih dengan panel inline "Catat Hasil"
- * - Integrasi **Chart Harga Gratis TradingView** (`IDX:BBCA`, `BINANCE:BTCUSDT`, dll.)
+ * Komponen utama ruang kerja Jurnal Trading Saham (`JournalWorkspace`).
+ *
+ * Fitur utama:
+ * - Fokus 100% **Saham** (`IDX` / BEI Indonesia & `US` / NASDAQ-NYSE)
+ * - Desain modern responsif untuk **Desktop, Tablet, dan Mobile**:
+ *   - Desktop (`lg+`) : Sidebar kiri tetap + top bar + tabel lengkap
+ *   - Tablet (`md`)   : Sidebar drawer + layout 2 kolom adaptif + tabel
+ *   - Mobile (`< md`) : Header ringkas + bottom navigation bar + daftar kartu sentuh
+ * - Integrasi **Chart Harga Saham Gratis TradingView** (`IDX:BBCA`, `NASDAQ:AAPL`, dll.)
+ * - Ekspor jurnal ke CSV (`Export CSV`)
  */
 "use client";
 
@@ -39,51 +41,51 @@ interface JournalWorkspaceProps {
   initialUser: PublicUser;
 }
 
-/** Jenis menu halaman di dalam sidebar. */
+/** Jenis menu halaman di sidebar dan bottom navigation mobile. */
 type ActiveSection = "dashboard" | "journal" | "chart" | "summary";
 
 /** Metadata judul & breadcrumb untuk tiap bagian dashboard. */
 const SECTION_META: Record<
   ActiveSection,
-  { breadcrumb: string; title: string; subtitle: string }
+  { breadcrumb: string; title: string; subtitle: string; shortLabel: string }
 > = {
   dashboard: {
     breadcrumb: "Ringkasan",
-    title: "Ringkasan Trading",
-    subtitle: "Pantau performa, eksekusi rencana, dan pergerakan harga terkini.",
+    title: "Ringkasan Trading Saham",
+    subtitle: "Pantau performa, eksekusi rencana, dan pergerakan harga saham.",
+    shortLabel: "Dashboard",
   },
   journal: {
     breadcrumb: "Rencana & Jurnal",
-    title: "Rencana & Jurnal Trading",
-    subtitle: "Catat setup teknikal, kelola eksekusi, dan evaluasi hasil trade.",
+    title: "Rencana & Jurnal Saham",
+    subtitle: "Catat area Support/Resistance, eksekusi, dan evaluasi hasil trade.",
+    shortLabel: "Jurnal",
   },
   chart: {
     breadcrumb: "Chart Harga",
-    title: "Chart Harga Live (Gratis)",
+    title: "Chart Harga Saham Live",
     subtitle:
       "Analisis candlestick, indikator, dan area Support/Resistance via TradingView.",
+    shortLabel: "Chart",
   },
   summary: {
     breadcrumb: "Rekapan Performa",
     title: "Rekapan & Analitik Performa",
-    subtitle: "Statistik lengkap hasil trading yang sudah ditutup dari SQLite.",
+    subtitle: "Statistik lengkap hasil trading saham yang sudah ditutup dari SQLite.",
+    shortLabel: "Rekapan",
   },
 };
 
-/** Label bahasa Indonesia untuk tiap jenis pasar. */
+/** Label bahasa Indonesia untuk tiap bursa saham. */
 const MARKET_LABELS: Record<TradeMarket, string> = {
-  stock: "Saham",
-  crypto: "Crypto",
-  forex: "Forex",
-  commodity: "Komoditas",
+  idx: "Saham IDX",
+  us: "Saham US",
 };
 
-/** Warna bar/dot indikator untuk masing-masing jenis pasar. */
+/** Warna bar/dot indikator untuk masing-masing bursa saham. */
 const MARKET_COLORS: Record<TradeMarket, string> = {
-  stock: "bg-teal-600",
-  crypto: "bg-indigo-600",
-  forex: "bg-sky-500",
-  commodity: "bg-amber-500",
+  idx: "bg-teal-600",
+  us: "bg-indigo-600",
 };
 
 /** Label & gaya badge untuk tiap status rencana trading. */
@@ -175,12 +177,12 @@ function formatSignedPnl(value: number | null): string {
   return `${prefix}${formatNumber(value, 2)}`;
 }
 
-/** Mengonversi daftar trades menjadi file CSV lalu memicu unduhan di browser. */
+/** Mengonversi daftar rencana & jurnal saham menjadi file CSV untuk diunduh. */
 function downloadTradesCsv(trades: TradeItem[]): void {
   const headers = [
-    "Symbol",
-    "Market",
-    "Direction",
+    "KodeSaham",
+    "Bursa",
+    "Arah",
     "Status",
     "Support",
     "Resistance",
@@ -202,7 +204,7 @@ function downloadTradesCsv(trades: TradeItem[]): void {
   const rows = trades.map((t) =>
     [
       t.symbol,
-      t.market,
+      t.market.toUpperCase(),
       t.direction,
       t.status,
       t.supportLevel,
@@ -227,13 +229,13 @@ function downloadTradesCsv(trades: TradeItem[]): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `jurnal-trading-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `jurnal-saham-${new Date().toISOString().slice(0, 10)}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }
 
 /**
- * Komponen utama ruang kerja Jurnal Trading.
+ * Komponen utama ruang kerja Jurnal Trading Saham.
  */
 export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
   const router = useRouter();
@@ -252,21 +254,21 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
   const [isResending, setIsResending] = useState(false);
   const [devVerifyUrl, setDevVerifyUrl] = useState<string | null>(null);
 
-  // State filter daftar trade
+  // State filter daftar trade saham
   const [statusFilter, setStatusFilter] = useState<"all" | TradeStatus>("all");
   const [outcomeFilter, setOutcomeFilter] = useState<"all" | TradeOutcome>("all");
   const [marketFilter, setMarketFilter] = useState<"all" | TradeMarket>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // State chart TradingView gratis
+  // State chart TradingView gratis (default saham BBCA / IDX)
   const [chartInputSymbol, setChartInputSymbol] = useState("BBCA");
-  const [chartInputMarket, setChartInputMarket] = useState<TradeMarket>("stock");
+  const [chartInputMarket, setChartInputMarket] = useState<TradeMarket>("idx");
   const [activeTvSymbol, setActiveTvSymbol] = useState("IDX:BBCA");
 
-  // State modal/panel buat rencana trading baru
+  // State modal buat rencana trading saham baru
   const [showPlanModal, setShowPlanModal] = useState(false);
   const [symbol, setSymbol] = useState("");
-  const [market, setMarket] = useState<TradeMarket>("stock");
+  const [market, setMarket] = useState<TradeMarket>("idx");
   const [direction, setDirection] = useState<TradeDirection>("long");
   const [supportLevel, setSupportLevel] = useState("");
   const [resistanceLevel, setResistanceLevel] = useState("");
@@ -278,14 +280,14 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
   const [setupNotes, setSetupNotes] = useState("");
   const [isCreating, setIsCreating] = useState(false);
 
-  // State modal/panel "Catat Hasil" (closing trade)
+  // State modal "Catat Hasil" (closing trade)
   const [closingTradeId, setClosingTradeId] = useState<number | null>(null);
   const [exitPriceInput, setExitPriceInput] = useState("");
   const [manualPnlInput, setManualPnlInput] = useState("");
   const [reviewNotesInput, setReviewNotesInput] = useState("");
   const [isSavingClose, setIsSavingClose] = useState(false);
 
-  /** Live preview rasio Risk:Reward saat user mengisi harga rencana. */
+  /** Live preview rasio Risk:Reward saat user mengetik rencana. */
   const livePlanPreview = useMemo(() => {
     const entry = parseOptionalNumber(entryPrice);
     const sl = parseOptionalNumber(stopLoss);
@@ -359,7 +361,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
       };
 
       if (!tradesRes.ok) {
-        setErrorMessage(tradesData.error ?? "Gagal memuat jurnal trading.");
+        setErrorMessage(tradesData.error ?? "Gagal memuat jurnal saham.");
         return;
       }
 
@@ -399,7 +401,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     }, 3500);
   }
 
-  /** Membuka Chart Harga TradingView untuk simbol tertentu. */
+  /** Membuka Chart Harga Saham TradingView untuk simbol tertentu. */
   function openSymbolInChart(rawSymbol: string, rawMarket: TradeMarket) {
     const tvSymbol = toTradingViewSymbol(rawSymbol, rawMarket);
     setChartInputSymbol(rawSymbol.toUpperCase());
@@ -409,7 +411,6 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     setMobileNavOpen(false);
   }
 
-  /** Meminta ulang link verifikasi email dari backend. */
   async function handleResendVerification() {
     setIsResending(true);
     setErrorMessage(null);
@@ -444,7 +445,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
 
   function resetPlanForm() {
     setSymbol("");
-    setMarket("stock");
+    setMarket("idx");
     setDirection("long");
     setSupportLevel("");
     setResistanceLevel("");
@@ -485,13 +486,13 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
       });
       const data = (await res.json()) as { error?: string };
       if (!res.ok) {
-        setErrorMessage(data.error ?? "Gagal menyimpan rencana trading.");
+        setErrorMessage(data.error ?? "Gagal menyimpan rencana trading saham.");
         return;
       }
 
       resetPlanForm();
       setShowPlanModal(false);
-      showSuccess("Rencana trading berhasil disimpan.");
+      showSuccess("Rencana trading saham berhasil disimpan.");
       await refreshData();
     } catch {
       setErrorMessage("Tidak dapat terhubung ke server.");
@@ -565,7 +566,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
       }
 
       setClosingTradeId(null);
-      showSuccess("Hasil trading berhasil dicatat dan rekapan diperbarui.");
+      showSuccess("Hasil trading saham berhasil dicatat dan rekapan diperbarui.");
       await refreshData();
     } catch {
       setErrorMessage("Tidak dapat terhubung ke server.");
@@ -583,14 +584,14 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
         setErrorMessage(data.error ?? "Gagal menghapus data trading.");
         return;
       }
-      showSuccess("Data trading berhasil dihapus.");
+      showSuccess("Data trading saham berhasil dihapus.");
       await refreshData();
     } catch {
       setErrorMessage("Tidak dapat terhubung ke server.");
     }
   }
 
-  /** Segmen garis vertikal untuk kartu "Performa Pasar" bergaya modern. */
+  /** Segmen garis vertikal untuk kartu "Performa Bursa" bergaya modern. */
   const marketSegments = useMemo(() => {
     const total = summary.closedCount;
     const totalBars = 36;
@@ -604,7 +605,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
         Math.round((item.totalClosed / total) * totalBars)
       );
       for (let i = 0; i < count && colors.length < totalBars; i++) {
-        colors.push(MARKET_COLORS[item.market]);
+        colors.push(MARKET_COLORS[item.market] ?? "bg-teal-600");
       }
     }
     while (colors.length < totalBars) {
@@ -615,17 +616,19 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
 
   const currentMeta = SECTION_META[activeSection];
 
-  /** Item navigasi utama sidebar kiri. */
+  /** Item navigasi utama (dipakai sidebar kiri desktop/tablet & bottom bar mobile). */
   const navItems: Array<{
     id: ActiveSection;
     label: string;
+    shortLabel: string;
     icon: React.ReactNode;
   }> = [
     {
       id: "dashboard",
       label: "Dashboard",
+      shortLabel: "Dashboard",
       icon: (
-        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="h-4 w-4 sm:h-[18px] sm:w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <rect x="3" y="3" width="7" height="7" rx="1.5" />
           <rect x="14" y="3" width="7" height="7" rx="1.5" />
           <rect x="14" y="14" width="7" height="7" rx="1.5" />
@@ -636,8 +639,9 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     {
       id: "journal",
       label: "Rencana & Jurnal",
+      shortLabel: "Jurnal",
       icon: (
-        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="h-4 w-4 sm:h-[18px] sm:w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
           <rect x="9" y="3" width="6" height="4" rx="1" />
           <path d="M9 12h6M9 16h4" />
@@ -647,8 +651,9 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     {
       id: "chart",
       label: "Chart Harga",
+      shortLabel: "Chart",
       icon: (
-        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="h-4 w-4 sm:h-[18px] sm:w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 3v18h18" />
           <path d="M7 15l4-4 3 3 6-6" />
         </svg>
@@ -657,34 +662,35 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     {
       id: "summary",
       label: "Rekapan Performa",
+      shortLabel: "Rekapan",
       icon: (
-        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="h-4 w-4 sm:h-[18px] sm:w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M18 20V10M12 20V4M6 20v-6" />
         </svg>
       ),
     },
   ];
 
-  /** Merender isi tabel Rencana & Eksekusi (dipakai di Dashboard dan tab Jurnal). */
-  function renderTradesTable() {
+  /** Merender daftar Rencana & Eksekusi: kartu di mobile, tabel rapi di tablet/desktop. */
+  function renderTradesSection() {
     return (
       <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-        <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <h2 className="text-base font-bold text-slate-900">
-              Daftar Rencana & Eksekusi
+              Daftar Rencana & Eksekusi Saham
             </h2>
             <p className="text-xs text-slate-500">
-              Klik simbol untuk langsung membuka chart harga live TradingView.
+              Ketuk kode saham untuk langsung membuka chart TradingView.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as "all" | TradeStatus)}
               aria-label="Filter status"
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none sm:py-1.5"
             >
               <option value="all">Semua Status</option>
               <option value="planned">Rencana</option>
@@ -698,7 +704,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                 setOutcomeFilter(e.target.value as "all" | TradeOutcome)
               }
               aria-label="Filter hasil"
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none sm:py-1.5"
             >
               <option value="all">Semua Hasil</option>
               <option value="win">Profit</option>
@@ -708,20 +714,18 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
             <select
               value={marketFilter}
               onChange={(e) => setMarketFilter(e.target.value as "all" | TradeMarket)}
-              aria-label="Filter pasar"
-              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none"
+              aria-label="Filter bursa"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none sm:py-1.5"
             >
-              <option value="all">Semua Pasar</option>
-              <option value="stock">Saham</option>
-              <option value="crypto">Crypto</option>
-              <option value="forex">Forex</option>
-              <option value="commodity">Komoditas</option>
+              <option value="all">Semua Bursa</option>
+              <option value="idx">Saham IDX</option>
+              <option value="us">Saham US</option>
             </select>
             <button
               type="button"
               disabled={!user.emailVerified}
               onClick={() => setShowPlanModal(true)}
-              className="cursor-pointer rounded-xl bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:opacity-50"
+              className="cursor-pointer rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:opacity-50 sm:py-1.5"
             >
               + Rencana Baru
             </button>
@@ -735,157 +739,298 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
         ) : trades.length === 0 ? (
           <div className="p-10 text-center">
             <p className="text-sm font-semibold text-slate-700">
-              Belum ada rencana trading.
+              Belum ada rencana trading saham.
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Klik tombol <strong>+ Rencana Baru</strong> untuk mulai mencatat setup.
+              Klik <strong>+ Rencana Baru</strong> untuk mencatat saham seperti
+              BBCA, BBRI, atau AAPL.
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] text-left text-sm">
-              <thead className="bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-5 py-3">Simbol</th>
-                  <th className="px-3 py-3">Arah</th>
-                  <th className="px-3 py-3">S / R</th>
-                  <th className="px-3 py-3">Entry / SL / TP</th>
-                  <th className="px-3 py-3">R:R</th>
-                  <th className="px-3 py-3">PnL</th>
-                  <th className="px-3 py-3">Status</th>
-                  <th className="px-5 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {trades.map((trade) => {
-                  const statusMeta = STATUS_META[trade.status];
-                  const outcomeMeta = trade.outcome
-                    ? OUTCOME_META[trade.outcome]
-                    : null;
+          <>
+            {/* TAMPILAN MOBILE (< md): Kartu sentuh bersih tanpa horizontal scroll */}
+            <ul className="divide-y divide-slate-100 md:hidden">
+              {trades.map((trade) => {
+                const statusMeta = STATUS_META[trade.status];
+                const outcomeMeta = trade.outcome
+                  ? OUTCOME_META[trade.outcome]
+                  : null;
 
-                  return (
-                    <tr
-                      key={trade.id}
-                      className="transition-colors hover:bg-slate-50/70"
-                    >
-                      <td className="px-5 py-3.5">
-                        <button
-                          type="button"
-                          onClick={() => openSymbolInChart(trade.symbol, trade.market)}
-                          className="cursor-pointer text-left group"
-                          title="Lihat chart TradingView"
-                        >
-                          <p className="font-mono text-sm font-bold text-slate-900 group-hover:text-teal-700">
+                return (
+                  <li key={trade.id} className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openSymbolInChart(trade.symbol, trade.market)}
+                        className="cursor-pointer text-left"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-base font-bold text-slate-900">
                             {trade.symbol}
-                          </p>
-                          <p className="text-[11px] text-slate-400">
-                            {MARKET_LABELS[trade.market]} · Lihat chart
-                          </p>
-                        </button>
-                      </td>
-                      <td className="px-3 py-3.5">
-                        <span
-                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                            trade.direction === "long"
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : "border-rose-200 bg-rose-50 text-rose-700"
+                          </span>
+                          <span
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                              trade.direction === "long"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "border-rose-200 bg-rose-50 text-rose-700"
+                            }`}
+                          >
+                            {trade.direction === "long" ? "LONG" : "SHORT"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-slate-400">
+                          {MARKET_LABELS[trade.market]} · Ketuk lihat chart
+                        </p>
+                      </button>
+
+                      <span
+                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusMeta.badgeClass}`}
+                      >
+                        {statusMeta.label}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 font-mono text-[11px]">
+                      <div>
+                        <p className="font-sans text-[10px] text-slate-400">
+                          Support / Res
+                        </p>
+                        <p className="mt-0.5 font-semibold text-slate-700">
+                          {formatNumber(trade.supportLevel, 2)} /{" "}
+                          {formatNumber(trade.resistanceLevel, 2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="font-sans text-[10px] text-slate-400">
+                          Entry
+                        </p>
+                        <p className="mt-0.5 font-bold text-slate-900">
+                          {formatNumber(trade.entryPrice, 2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="font-sans text-[10px] text-slate-400">R:R</p>
+                        <p className="mt-0.5 font-bold text-slate-900">
+                          1:{trade.riskRewardRatio}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="font-sans text-[10px] text-rose-500">SL</p>
+                        <p className="font-semibold text-rose-600">
+                          {formatNumber(trade.stopLoss, 2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="font-sans text-[10px] text-emerald-600">
+                          TP
+                        </p>
+                        <p className="font-semibold text-emerald-700">
+                          {formatNumber(trade.takeProfit, 2)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="font-sans text-[10px] text-slate-400">PnL</p>
+                        <p
+                          className={`font-bold ${
+                            trade.outcome === "win"
+                              ? "text-emerald-600"
+                              : trade.outcome === "loss"
+                                ? "text-rose-600"
+                                : "text-slate-600"
                           }`}
                         >
-                          {trade.direction === "long" ? "LONG" : "SHORT"}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3.5 font-mono text-xs text-slate-600">
-                        <div>S: {formatNumber(trade.supportLevel, 2)}</div>
-                        <div>R: {formatNumber(trade.resistanceLevel, 2)}</div>
-                      </td>
-                      <td className="px-3 py-3.5 font-mono text-xs">
-                        <div className="font-semibold text-slate-900">
-                          {formatNumber(trade.entryPrice, 2)}
-                        </div>
-                        <div className="text-[11px]">
-                          <span className="text-rose-600">
-                            {formatNumber(trade.stopLoss, 2)}
-                          </span>
-                          <span className="mx-1 text-slate-300">/</span>
-                          <span className="text-emerald-600">
-                            {formatNumber(trade.takeProfit, 2)}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-3 py-3.5 font-mono text-xs font-bold text-slate-800">
-                        1:{trade.riskRewardRatio}
-                      </td>
-                      <td className="px-3 py-3.5 font-mono text-xs font-semibold">
-                        {trade.status === "closed" ? (
-                          <div>
-                            <span
-                              className={
-                                trade.outcome === "win"
-                                  ? "text-emerald-600"
-                                  : trade.outcome === "loss"
-                                    ? "text-rose-600"
-                                    : "text-slate-600"
-                              }
-                            >
-                              {formatSignedPnl(trade.pnlAmount)}
-                            </span>
-                            {outcomeMeta ? (
-                              <span className="ml-1.5 text-[10px] font-medium text-slate-400">
-                                ({outcomeMeta.label})
-                              </span>
-                            ) : null}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3.5">
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusMeta.badgeClass}`}
+                          {trade.status === "closed"
+                            ? `${formatSignedPnl(trade.pnlAmount)}${
+                                outcomeMeta ? ` (${outcomeMeta.label})` : ""
+                              }`
+                            : "—"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {trade.status === "planned" ? (
+                        <button
+                          type="button"
+                          disabled={!user.emailVerified}
+                          onClick={() => handleQuickStatus(trade.id, "executed")}
+                          className="flex-1 cursor-pointer rounded-xl border border-sky-200 bg-sky-50 py-1.5 text-xs font-semibold text-sky-700 disabled:opacity-40"
                         >
-                          {statusMeta.label}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          {trade.status === "planned" ? (
-                            <button
-                              type="button"
-                              disabled={!user.emailVerified}
-                              onClick={() =>
-                                handleQuickStatus(trade.id, "executed")
-                              }
-                              className="cursor-pointer rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-40"
-                            >
-                              Eksekusi
-                            </button>
-                          ) : null}
-                          {trade.status !== "cancelled" ? (
-                            <button
-                              type="button"
-                              disabled={!user.emailVerified}
-                              onClick={() => openClosePanel(trade)}
-                              className="cursor-pointer rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-100 disabled:opacity-40"
-                            >
-                              {trade.status === "closed" ? "Edit" : "Hasil"}
-                            </button>
-                          ) : null}
+                          Eksekusi
+                        </button>
+                      ) : null}
+                      {trade.status !== "cancelled" ? (
+                        <button
+                          type="button"
+                          disabled={!user.emailVerified}
+                          onClick={() => openClosePanel(trade)}
+                          className="flex-1 cursor-pointer rounded-xl border border-teal-200 bg-teal-50 py-1.5 text-xs font-semibold text-teal-700 disabled:opacity-40"
+                        >
+                          {trade.status === "closed" ? "Edit Hasil" : "Catat Hasil"}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={!user.emailVerified}
+                        onClick={() => handleDeleteTrade(trade.id)}
+                        className="cursor-pointer rounded-xl px-3 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {/* TAMPILAN TABLET & DESKTOP (md+): Tabel bersih */}
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[700px] text-left text-sm">
+                <thead className="bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-5 py-3">Kode Saham</th>
+                    <th className="px-3 py-3">Arah</th>
+                    <th className="px-3 py-3">S / R</th>
+                    <th className="px-3 py-3">Entry / SL / TP</th>
+                    <th className="px-3 py-3">R:R</th>
+                    <th className="px-3 py-3">PnL</th>
+                    <th className="px-3 py-3">Status</th>
+                    <th className="px-5 py-3 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {trades.map((trade) => {
+                    const statusMeta = STATUS_META[trade.status];
+                    const outcomeMeta = trade.outcome
+                      ? OUTCOME_META[trade.outcome]
+                      : null;
+
+                    return (
+                      <tr
+                        key={trade.id}
+                        className="transition-colors hover:bg-slate-50/70"
+                      >
+                        <td className="px-5 py-3.5">
                           <button
                             type="button"
-                            disabled={!user.emailVerified}
-                            onClick={() => handleDeleteTrade(trade.id)}
-                            className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                            onClick={() =>
+                              openSymbolInChart(trade.symbol, trade.market)
+                            }
+                            className="group cursor-pointer text-left"
+                            title="Lihat chart TradingView"
                           >
-                            Hapus
+                            <p className="font-mono text-sm font-bold text-slate-900 group-hover:text-teal-700">
+                              {trade.symbol}
+                            </p>
+                            <p className="text-[11px] text-slate-400">
+                              {MARKET_LABELS[trade.market]} · Lihat chart
+                            </p>
                           </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className="px-3 py-3.5">
+                          <span
+                            className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                              trade.direction === "long"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "border-rose-200 bg-rose-50 text-rose-700"
+                            }`}
+                          >
+                            {trade.direction === "long" ? "LONG" : "SHORT"}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3.5 font-mono text-xs text-slate-600">
+                          <div>S: {formatNumber(trade.supportLevel, 2)}</div>
+                          <div>R: {formatNumber(trade.resistanceLevel, 2)}</div>
+                        </td>
+                        <td className="px-3 py-3.5 font-mono text-xs">
+                          <div className="font-semibold text-slate-900">
+                            {formatNumber(trade.entryPrice, 2)}
+                          </div>
+                          <div className="text-[11px]">
+                            <span className="text-rose-600">
+                              {formatNumber(trade.stopLoss, 2)}
+                            </span>
+                            <span className="mx-1 text-slate-300">/</span>
+                            <span className="text-emerald-600">
+                              {formatNumber(trade.takeProfit, 2)}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3.5 font-mono text-xs font-bold text-slate-800">
+                          1:{trade.riskRewardRatio}
+                        </td>
+                        <td className="px-3 py-3.5 font-mono text-xs font-semibold">
+                          {trade.status === "closed" ? (
+                            <div>
+                              <span
+                                className={
+                                  trade.outcome === "win"
+                                    ? "text-emerald-600"
+                                    : trade.outcome === "loss"
+                                      ? "text-rose-600"
+                                      : "text-slate-600"
+                                }
+                              >
+                                {formatSignedPnl(trade.pnlAmount)}
+                              </span>
+                              {outcomeMeta ? (
+                                <span className="ml-1.5 text-[10px] font-medium text-slate-400">
+                                  ({outcomeMeta.label})
+                                </span>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3.5">
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusMeta.badgeClass}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3.5 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            {trade.status === "planned" ? (
+                              <button
+                                type="button"
+                                disabled={!user.emailVerified}
+                                onClick={() =>
+                                  handleQuickStatus(trade.id, "executed")
+                                }
+                                className="cursor-pointer rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-40"
+                              >
+                                Eksekusi
+                              </button>
+                            ) : null}
+                            {trade.status !== "cancelled" ? (
+                              <button
+                                type="button"
+                                disabled={!user.emailVerified}
+                                onClick={() => openClosePanel(trade)}
+                                className="cursor-pointer rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-100 disabled:opacity-40"
+                              >
+                                {trade.status === "closed" ? "Edit" : "Hasil"}
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              disabled={!user.emailVerified}
+                              onClick={() => handleDeleteTrade(trade.id)}
+                              className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
     );
@@ -893,7 +1038,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
 
   return (
     <div className="flex min-h-screen bg-[#f6f9f9]">
-      {/* Backdrop sidebar khusus mobile */}
+      {/* Backdrop sidebar drawer untuk mobile & tablet */}
       {mobileNavOpen ? (
         <div
           className="fixed inset-0 z-20 bg-slate-900/30 lg:hidden"
@@ -902,37 +1047,45 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
       ) : null}
 
       {/* ================================================================= */}
-      {/* SIDEBAR KIRI MODERN                                               */}
+      {/* SIDEBAR KIRI (Desktop tetap, Tablet/Mobile sebagai drawer)        */}
       {/* ================================================================= */}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-slate-200/80 bg-white transition-transform lg:static lg:translate-x-0 ${
-          mobileNavOpen ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-slate-200/80 bg-white transition-transform duration-200 lg:static lg:translate-x-0 ${
+          mobileNavOpen ? "translate-x-0 shadow-xl" : "-translate-x-full"
         }`}
       >
-        {/* Brand */}
-        <div className="flex h-16 items-center gap-2.5 border-b border-slate-100 px-5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-teal-600 to-sky-600 text-white shadow-sm">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M3 3v18h18" />
-              <path d="M7 15l4-4 3 3 6-6" />
-            </svg>
-          </span>
-          <span className="text-base font-bold tracking-tight text-slate-900">
-            Jurnal Trading
-          </span>
+        <div className="flex h-16 items-center justify-between border-b border-slate-100 px-5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-teal-600 to-sky-600 text-white shadow-sm">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 3v18h18" />
+                <path d="M7 15l4-4 3 3 6-6" />
+              </svg>
+            </span>
+            <span className="text-base font-bold tracking-tight text-slate-900">
+              Jurnal Saham
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Tutup menu"
+            className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 lg:hidden"
+          >
+            ✕
+          </button>
         </div>
 
-        {/* Menu navigasi */}
         <nav className="flex-1 space-y-6 px-3 py-5">
           <div>
             <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -995,7 +1148,6 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
           </div>
         </nav>
 
-        {/* Profil user di bagian bawah sidebar */}
         <div className="border-t border-slate-100 p-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
@@ -1038,9 +1190,9 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
       {/* KONTEN UTAMA                                                      */}
       {/* ================================================================= */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top bar */}
-        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur sm:px-7">
-          <div className="flex items-center gap-3">
+        {/* Top bar responsif */}
+        <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur sm:h-16 sm:px-6 lg:px-7">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
@@ -1051,46 +1203,54 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                 <path d="M3 12h18M3 6h18M3 18h18" />
               </svg>
             </button>
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <span>Dashboard</span>
-              <span>›</span>
+            <div className="flex items-center gap-1.5 text-xs text-slate-400">
+              <span className="hidden sm:inline">Dashboard</span>
+              <span className="hidden sm:inline">›</span>
               <span className="font-semibold text-slate-800">
                 {currentMeta.breadcrumb}
               </span>
             </div>
           </div>
 
-          {/* Search bar tengah */}
           <div className="hidden max-w-sm flex-1 md:block">
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari simbol atau catatan setup..."
+              placeholder="Cari kode saham atau catatan setup..."
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none"
             />
           </div>
 
-          {/* Aksi kanan */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => downloadTradesCsv(trades)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-700"
-            >
-              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
-              Export CSV
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => downloadTradesCsv(trades)}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-teal-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 sm:px-3.5 sm:py-2"
+          >
+            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span className="hidden sm:inline">Export CSV</span>
+            <span className="sm:hidden">CSV</span>
+          </button>
         </header>
 
-        {/* Isi halaman */}
-        <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-7">
-          {/* Banner preview link verifikasi email jika belum verified */}
+        {/* Isi halaman (dengan padding bawah ekstra di mobile agar tidak tertutup bottom nav) */}
+        <main className="mx-auto w-full max-w-6xl space-y-5 px-4 py-5 pb-24 sm:space-y-6 sm:px-6 sm:py-6 md:pb-8 lg:px-7">
+          {/* Search input khusus mobile */}
+          <div className="md:hidden">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari kode saham atau catatan setup..."
+              className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 shadow-sm focus:border-teal-600 focus:outline-none"
+            />
+          </div>
+
+          {/* Banner verifikasi email */}
           {!user.emailVerified ? (
             <section className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center">
               <div>
@@ -1104,7 +1264,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
               {devVerifyUrl ? (
                 <Link
                   href={devVerifyUrl}
-                  className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-center text-xs font-semibold text-white hover:bg-emerald-700"
                 >
                   Verifikasi Sekarang
                 </Link>
@@ -1133,18 +1293,20 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
           ) : null}
 
           {/* Header section */}
-          <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+              <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
                 {currentMeta.title}
               </h1>
-              <p className="mt-1 text-sm text-slate-500">{currentMeta.subtitle}</p>
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+                {currentMeta.subtitle}
+              </p>
             </div>
             <button
               type="button"
               disabled={!user.emailVerified}
               onClick={() => setShowPlanModal(true)}
-              className="cursor-pointer rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:opacity-50"
+              className="w-full cursor-pointer rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:opacity-50 sm:w-auto"
             >
               + Buat Rencana
             </button>
@@ -1154,10 +1316,10 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
           {/* VIEW 1: DASHBOARD UTAMA                                         */}
           {/* =============================================================== */}
           {activeSection === "dashboard" ? (
-            <div className="space-y-6">
-              {/* 3 Kartu KPI Pastel Bergaya Referensi */}
-              <section className="grid gap-4 md:grid-cols-3">
-                <div className="relative overflow-hidden rounded-2xl border border-indigo-100 bg-[#edf2fb] p-5">
+            <div className="space-y-5 sm:space-y-6">
+              {/* 3 Kartu KPI Pastel (1 col mobile, 2/3 col tablet, 3 col desktop) */}
+              <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+                <div className="rounded-2xl border border-indigo-100 bg-[#edf2fb] p-4 sm:p-5">
                   <div className="flex items-start justify-between">
                     <p className="text-sm font-medium text-slate-700">Total PnL</p>
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-sm">
@@ -1168,20 +1330,20 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                     </span>
                   </div>
                   <p
-                    className={`mt-4 font-mono text-3xl font-bold tracking-tight ${
+                    className={`mt-3 font-mono text-2xl font-bold tracking-tight sm:mt-4 sm:text-3xl ${
                       summary.totalPnl < 0 ? "text-rose-600" : "text-slate-900"
                     }`}
                   >
                     {formatSignedPnl(summary.totalPnl)}
                   </p>
-                  <p className="mt-2 text-xs font-medium text-teal-700">
+                  <p className="mt-1.5 text-xs font-medium text-teal-700">
                     Profit Factor:{" "}
                     {summary.profitFactor !== null ? summary.profitFactor : "—"} ·{" "}
                     {summary.closedCount} trade ditutup
                   </p>
                 </div>
 
-                <div className="relative overflow-hidden rounded-2xl border border-teal-100 bg-[#e2f3ef] p-5">
+                <div className="rounded-2xl border border-teal-100 bg-[#e2f3ef] p-4 sm:p-5">
                   <div className="flex items-start justify-between">
                     <p className="text-sm font-medium text-slate-700">Win Rate</p>
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-teal-600 shadow-sm">
@@ -1191,16 +1353,16 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                       </svg>
                     </span>
                   </div>
-                  <p className="mt-4 font-mono text-3xl font-bold tracking-tight text-slate-900">
+                  <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900 sm:mt-4 sm:text-3xl">
                     {summary.winRate}%
                   </p>
-                  <p className="mt-2 text-xs font-medium text-teal-700">
+                  <p className="mt-1.5 text-xs font-medium text-teal-700">
                     {summary.winCount} Profit · {summary.lossCount} Minus ·{" "}
                     {summary.breakevenCount} BEP
                   </p>
                 </div>
 
-                <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-[#eceff8] p-5">
+                <div className="rounded-2xl border border-slate-200/80 bg-[#eceff8] p-4 sm:col-span-2 sm:p-5 lg:col-span-1">
                   <div className="flex items-start justify-between">
                     <p className="text-sm font-medium text-slate-700">
                       Rencana Aktif
@@ -1212,10 +1374,10 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                       </svg>
                     </span>
                   </div>
-                  <p className="mt-4 font-mono text-3xl font-bold tracking-tight text-slate-900">
+                  <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-slate-900 sm:mt-4 sm:text-3xl">
                     {summary.plannedCount + summary.executedCount}
                   </p>
-                  <p className="mt-2 text-xs font-medium text-indigo-700">
+                  <p className="mt-1.5 text-xs font-medium text-indigo-700">
                     R:R Rata-rata 1:{summary.avgPlannedRR} · Total{" "}
                     {summary.totalPlans} rencana
                   </p>
@@ -1223,15 +1385,14 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
               </section>
 
               {/* Baris Analitik 2 Kolom */}
-              <section className="grid gap-5 lg:grid-cols-3">
-                {/* Kiri: Kurva performa halus */}
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-2">
+              <section className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5 lg:col-span-2">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2 className="text-base font-bold text-slate-900">
                         Analitik Performa
                       </h2>
-                      <div className="mt-1 flex items-center gap-4 text-xs text-slate-500">
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1.5">
                           <span className="h-2 w-2 rounded-full bg-teal-600" />
                           PnL Kumulatif
@@ -1247,18 +1408,17 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                       onClick={() => setActiveSection("chart")}
                       className="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                     >
-                      Buka Chart Harga →
+                      Buka Chart →
                     </button>
                   </div>
 
                   <PerformanceAreaChart points={summary.equityCurve} />
                 </div>
 
-                {/* Kanan: Breakdown per pasar bergaya striped bar */}
-                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
                   <div className="flex items-center justify-between">
                     <h2 className="text-base font-bold text-slate-900">
-                      Performa Pasar
+                      Performa Bursa
                     </h2>
                     <button
                       type="button"
@@ -1274,11 +1434,10 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                       {summary.closedCount}
                     </span>
                     <span className="text-xs font-medium text-teal-600">
-                      trade selesai
+                      trade saham selesai
                     </span>
                   </div>
 
-                  {/* Segmented vertical stripe bar seperti pada referensi */}
                   <div className="mt-3 flex h-7 items-center gap-[2px] overflow-hidden rounded-lg">
                     {marketSegments.map((colorClass, index) => (
                       <span
@@ -1291,7 +1450,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                   <ul className="mt-5 divide-y divide-slate-100">
                     {summary.marketBreakdown.length === 0 ? (
                       <li className="py-3 text-xs text-slate-400">
-                        Belum ada data pasar yang ditutup.
+                        Belum ada data bursa saham yang ditutup.
                       </li>
                     ) : (
                       summary.marketBreakdown.map((item) => (
@@ -1301,11 +1460,13 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                         >
                           <div className="flex items-center gap-2.5">
                             <span
-                              className={`h-2.5 w-2.5 rounded-sm ${MARKET_COLORS[item.market]}`}
+                              className={`h-2.5 w-2.5 rounded-sm ${
+                                MARKET_COLORS[item.market] ?? "bg-teal-600"
+                              }`}
                             />
                             <div>
                               <p className="text-xs font-semibold text-slate-800">
-                                {MARKET_LABELS[item.market]}
+                                {MARKET_LABELS[item.market] ?? item.market}
                               </p>
                               <p className="text-[11px] text-slate-400">
                                 {item.totalClosed} trade ({item.winCount}W /{" "}
@@ -1331,23 +1492,18 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                 </div>
               </section>
 
-              {/* Tabel rencana & eksekusi */}
-              {renderTradesTable()}
+              {renderTradesSection()}
             </div>
           ) : null}
 
-          {/* =============================================================== */}
-          {/* VIEW 2: RENCANA & JURNAL                                        */}
-          {/* =============================================================== */}
-          {activeSection === "journal" ? renderTradesTable() : null}
+          {/* VIEW 2: RENCANA & JURNAL */}
+          {activeSection === "journal" ? renderTradesSection() : null}
 
-          {/* =============================================================== */}
-          {/* VIEW 3: CHART HARGA LIVE GRATIS (TRADINGVIEW)                   */}
-          {/* =============================================================== */}
+          {/* VIEW 3: CHART HARGA SAHAM GRATIS (TRADINGVIEW) */}
           {activeSection === "chart" ? (
             <div className="space-y-4">
-              <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
-                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
@@ -1355,27 +1511,25 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                         toTradingViewSymbol(chartInputSymbol, chartInputMarket)
                       );
                     }}
-                    className="flex flex-wrap items-center gap-2"
+                    className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center"
                   >
                     <input
                       type="text"
                       value={chartInputSymbol}
                       onChange={(e) => setChartInputSymbol(e.target.value)}
-                      placeholder="Contoh: BBCA, BTCUSDT, NASDAQ:AAPL"
-                      className="w-52 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 font-mono text-sm uppercase focus:border-teal-600 focus:bg-white focus:outline-none"
+                      placeholder="Contoh: BBCA, BBRI, NASDAQ:AAPL"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 font-mono text-sm uppercase focus:border-teal-600 focus:bg-white focus:outline-none sm:w-52"
                     />
                     <select
                       value={chartInputMarket}
                       onChange={(e) =>
                         setChartInputMarket(e.target.value as TradeMarket)
                       }
-                      aria-label="Pilih pasar chart"
+                      aria-label="Pilih bursa saham"
                       className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 focus:border-teal-600 focus:outline-none"
                     >
-                      <option value="stock">Saham (IDX)</option>
-                      <option value="crypto">Crypto (Binance)</option>
-                      <option value="forex">Forex (FX)</option>
-                      <option value="commodity">Komoditas (OANDA)</option>
+                      <option value="idx">Saham Indonesia (IDX)</option>
+                      <option value="us">Saham US (NASDAQ/NYSE)</option>
                     </select>
                     <button
                       type="submit"
@@ -1395,13 +1549,13 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                     }}
                     className="cursor-pointer rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-50"
                   >
-                    + Buat Rencana untuk {chartInputSymbol.toUpperCase() || "Simbol"}
+                    + Buat Rencana untuk {chartInputSymbol.toUpperCase() || "Saham"}
                   </button>
                 </div>
 
-                {/* Preset instrumen populer */}
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-slate-400">Populer:</span>
+                {/* Preset saham populer (horizontal scroll di mobile) */}
+                <div className="mt-4 flex items-center gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
+                  <span className="shrink-0 text-xs text-slate-400">Populer:</span>
                   {POPULAR_CHART_PRESETS.map((preset) => {
                     const isSelected =
                       activeTvSymbol === preset.tradingViewSymbol;
@@ -1414,7 +1568,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                           setChartInputMarket(preset.market);
                           setActiveTvSymbol(preset.tradingViewSymbol);
                         }}
-                        className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                        className={`shrink-0 cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                           isSelected
                             ? "border-teal-600 bg-teal-600 text-white"
                             : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
@@ -1427,49 +1581,50 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                 </div>
               </section>
 
-              <TradingViewChart tradingViewSymbol={activeTvSymbol} height={540} />
+              <TradingViewChart
+                tradingViewSymbol={activeTvSymbol}
+                heightClassName="h-[400px] sm:h-[480px] lg:h-[560px]"
+              />
             </div>
           ) : null}
 
-          {/* =============================================================== */}
-          {/* VIEW 4: REKAPAN PERFORMA DETAIL                                 */}
-          {/* =============================================================== */}
+          {/* VIEW 4: REKAPAN PERFORMA DETAIL */}
           {activeSection === "summary" ? (
             <div className="space-y-5">
-              <section className="grid gap-4 sm:grid-cols-4">
-                <div className="rounded-2xl border border-emerald-100 bg-[#e2f3ef] p-5">
+              <section className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">
+                <div className="rounded-2xl border border-emerald-100 bg-[#e2f3ef] p-4 sm:p-5">
                   <p className="text-xs font-medium text-slate-600">Profit (Win)</p>
                   <p className="mt-2 font-mono text-2xl font-bold text-emerald-700">
                     {summary.winCount}
                   </p>
-                  <p className="mt-1 text-xs text-slate-600">
+                  <p className="mt-1 text-[11px] text-slate-600 sm:text-xs">
                     Rata-rata: {formatSignedPnl(summary.avgProfit)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-5">
+                <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-4 sm:p-5">
                   <p className="text-xs font-medium text-slate-600">Minus (Loss)</p>
                   <p className="mt-2 font-mono text-2xl font-bold text-rose-600">
                     {summary.lossCount}
                   </p>
-                  <p className="mt-1 text-xs text-slate-600">
+                  <p className="mt-1 text-[11px] text-slate-600 sm:text-xs">
                     Rata-rata: {formatSignedPnl(summary.avgLoss)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-indigo-100 bg-[#edf2fb] p-5">
+                <div className="rounded-2xl border border-indigo-100 bg-[#edf2fb] p-4 sm:p-5">
                   <p className="text-xs font-medium text-slate-600">Trade Terbaik</p>
-                  <p className="mt-2 font-mono text-2xl font-bold text-emerald-700">
+                  <p className="mt-2 font-mono text-xl font-bold text-emerald-700 sm:text-2xl">
                     {formatSignedPnl(summary.bestTrade)}
                   </p>
                 </div>
-                <div className="rounded-2xl border border-slate-200/80 bg-[#eceff8] p-5">
+                <div className="rounded-2xl border border-slate-200/80 bg-[#eceff8] p-4 sm:p-5">
                   <p className="text-xs font-medium text-slate-600">Trade Terburuk</p>
-                  <p className="mt-2 font-mono text-2xl font-bold text-rose-600">
+                  <p className="mt-2 font-mono text-xl font-bold text-rose-600 sm:text-2xl">
                     {formatSignedPnl(summary.worstTrade)}
                   </p>
                 </div>
               </section>
 
-              <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+              <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
                 <h2 className="mb-3 text-base font-bold text-slate-900">
                   Kurva Ekuitas Kumulatif
                 </h2>
@@ -1481,15 +1636,42 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
       </div>
 
       {/* ================================================================= */}
-      {/* MODAL BUAT RENCANA TRADING BARU                                   */}
+      {/* BOTTOM NAVIGATION BAR KHUSUS MOBILE (< md)                        */}
+      {/* ================================================================= */}
+      <nav
+        aria-label="Navigasi bawah mobile"
+        className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur md:hidden"
+      >
+        <div className="grid grid-cols-4">
+          {navItems.map((item) => {
+            const isActive = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveSection(item.id)}
+                className={`flex cursor-pointer flex-col items-center gap-1 py-2.5 text-[10px] font-semibold transition-colors ${
+                  isActive ? "text-teal-700" : "text-slate-400"
+                }`}
+              >
+                {item.icon}
+                <span>{item.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* ================================================================= */}
+      {/* MODAL BUAT RENCANA SAHAM (Bottom sheet di mobile)                 */}
       {/* ================================================================= */}
       {showPlanModal ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
-          <section className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
+          <section className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-slate-200 bg-white p-5 pb-8 shadow-xl sm:rounded-2xl sm:p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
-                  Rencana Trading Baru
+                  Rencana Trading Saham
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Support, Resistance, Entry, SL, TP — rasio R:R dihitung otomatis.
@@ -1505,33 +1687,31 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
             </div>
 
             <form onSubmit={handleCreatePlan} className="mt-5 space-y-4">
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Simbol *
+                    Kode Saham *
                   </label>
                   <input
                     type="text"
                     required
                     value={symbol}
                     onChange={(e) => setSymbol(e.target.value)}
-                    placeholder="BBCA / BTCUSDT"
+                    placeholder="BBCA / BBRI / AAPL"
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-teal-600 focus:outline-none"
                   />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Pasar
+                    Bursa Saham
                   </label>
                   <select
                     value={market}
                     onChange={(e) => setMarket(e.target.value as TradeMarket)}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
                   >
-                    <option value="stock">Saham</option>
-                    <option value="crypto">Crypto</option>
-                    <option value="forex">Forex</option>
-                    <option value="commodity">Komoditas</option>
+                    <option value="idx">Saham IDX (BEI)</option>
+                    <option value="us">Saham US (NASDAQ/NYSE)</option>
                   </select>
                 </div>
                 <div>
@@ -1565,7 +1745,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
                     Support (opsional)
@@ -1594,7 +1774,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
                     Entry *
@@ -1644,7 +1824,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                   {livePlanPreview.error}
                 </p>
               ) : livePlanPreview.ratio !== null ? (
-                <div className="flex flex-wrap gap-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-xs text-teal-900">
+                <div className="flex flex-wrap gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-xs text-teal-900">
                   <span>
                     R:R:{" "}
                     <strong className="font-mono">
@@ -1666,7 +1846,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                 </div>
               ) : null}
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
                     Nominal Risiko / 1R (opsional)
@@ -1682,14 +1862,14 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
-                    Ukuran Posisi / Qty (opsional)
+                    Jumlah Lembar / Lot (opsional)
                   </label>
                   <input
                     type="number"
                     step="any"
                     value={positionSize}
                     onChange={(e) => setPositionSize(e.target.value)}
-                    placeholder="100"
+                    placeholder="1000"
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-600 focus:outline-none"
                   />
                 </div>
@@ -1703,7 +1883,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                   rows={2}
                   value={setupNotes}
                   onChange={(e) => setSetupNotes(e.target.value)}
-                  placeholder="Alasan teknikal masuk posisi..."
+                  placeholder="Alasan teknikal masuk saham ini..."
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
                 />
               </div>
@@ -1730,11 +1910,11 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
       ) : null}
 
       {/* ================================================================= */}
-      {/* MODAL CATAT HASIL EKSEKUSI                                        */}
+      {/* MODAL CATAT HASIL EKSEKUSI (Bottom sheet di mobile)               */}
       {/* ================================================================= */}
       {closingTrade ? (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
-          <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
+          <section className="w-full max-w-md rounded-t-3xl border border-slate-200 bg-white p-5 pb-8 shadow-xl sm:rounded-2xl sm:p-6">
             <h2 className="text-lg font-bold text-slate-900">
               Catat Hasil — {closingTrade.symbol}
             </h2>
@@ -1764,7 +1944,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-600">
-                  PnL Bersih Manual (opsional, setelah fee)
+                  PnL Bersih Manual (opsional, setelah fee broker)
                 </label>
                 <input
                   type="number"
@@ -1806,7 +1986,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                   rows={2}
                   value={reviewNotesInput}
                   onChange={(e) => setReviewNotesInput(e.target.value)}
-                  placeholder="Pelajaran dari eksekusi ini..."
+                  placeholder="Pelajaran dari eksekusi saham ini..."
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
                 />
               </div>
