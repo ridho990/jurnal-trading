@@ -1,36 +1,96 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TugasKu — Belajar Backend Todo List dengan Next.js + SQL Mentah
 
-## Getting Started
+Proyek ini dibuat khusus sebagai bahan belajar bagaimana **backend web modern** dibangun dari nol menggunakan **Next.js (App Router, TypeScript)**, **SQLite dengan SQL mentah (`better-sqlite3`)**, **autentikasi JWT (`jose`)**, **verifikasi email**, **Tailwind CSS**, dan **automated testing (Vitest)**.
 
-First, run the development server:
+Seluruh file, fungsi, method, interface, dan query SQL di dalam proyek ini dilengkapi komentar penjelasan dalam bahasa Indonesia.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Fitur Utama
+
+- **Registrasi & Login** dengan password hashing (`bcryptjs`)
+- **Session JWT (`jose`, HS256)** disimpan di cookie `HttpOnly` yang aman
+- **Verifikasi Email** dengan token acak yang di-hash `SHA-256` di SQLite + transaksi atomik (`used_at` & `email_verified`)
+  - *Mode belajar lokal:* karena belum memakai server SMTP, link verifikasi ditampilkan langsung di UI (setelah daftar / klik "Kirim Ulang Link") dan dicetak di terminal server.
+- **CRUD Todo List lengkap** (`GET`, `POST`, `PATCH`, `DELETE`) dengan filter status, prioritas, pencarian, dan statistik agregasi SQL
+- **Proteksi API**:
+  - `401 Unauthorized` jika belum login
+  - `403 Forbidden` jika sudah login tapi email belum diverifikasi (saat mencoba tambah/edit/hapus todo)
+  - `WHERE id = ? AND user_id = ?` di setiap query agar user tidak bisa mengakses data milik user lain
+- **Automated Testing** dengan Vitest (20 test mencakup validasi, auth/JWT, verifikasi email, skema SQLite, dan end-to-end API route)
+
+## Struktur Folder Penting
+
+```text
+src/
+├── types/index.ts                       # Kontrak tipe data TypeScript (DbUser, PublicUser, TodoItem, dll.)
+├── lib/
+│   ├── db.ts                            # Koneksi SQLite & skema SQL mentah (3 tabel + index)
+│   ├── auth.ts                          # bcrypt, JWT sign/verify, HttpOnly cookie, getCurrentUser()
+│   ├── email-verification.ts            # Pembuatan & verifikasi token email (SHA-256 + transaksi)
+│   ├── validation.ts                    # Validasi input request dengan Zod
+│   └── mappers.ts                       # Konversi baris SQLite (snake_case) ke JSON frontend (camelCase)
+├── app/
+│   ├── api/
+│   │   ├── auth/
+│   │   │   ├── register/route.ts        # POST   /api/auth/register
+│   │   │   ├── login/route.ts           # POST   /api/auth/login
+│   │   │   ├── logout/route.ts          # POST   /api/auth/logout
+│   │   │   ├── me/route.ts              # GET    /api/auth/me
+│   │   │   ├── verify-email/route.ts    # POST   /api/auth/verify-email
+│   │   │   └── resend-verification/route.ts # POST /api/auth/resend-verification
+│   │   └── todos/
+│   │       ├── route.ts                 # GET & POST /api/todos
+│   │       └── [id]/route.ts            # GET, PATCH, DELETE /api/todos/[id]
+│   ├── login/page.tsx                   # Halaman login
+│   ├── register/page.tsx                # Halaman daftar akun
+│   ├── verify-email/page.tsx            # Halaman verifikasi email (?token=...)
+│   ├── todos/page.tsx                   # Halaman utama todo (dilindungi di server)
+│   └── page.tsx                         # Beranda
+└── components/
+    ├── AuthShell.tsx                    # Layout kartu bersama untuk auth pages
+    └── TodoWorkspace.tsx                # Antarmuka CRUD Todo List interaktif
+tests/
+├── helpers/test-db.ts                   # SQLite sementara terisolasi khusus testing
+├── validation.test.ts                   # Unit test schema Zod
+├── auth.test.ts                         # Unit test bcrypt & JWT
+├── email-verification.test.ts           # Integration test token & transaksi verifikasi
+├── todos-db.test.ts                     # Test skema SQLite, foreign key, & mapper
+└── api-routes.test.ts                   # End-to-end test seluruh endpoint API
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Cara Menjalankan Secara Lokal
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Salin contoh environment variable (opsional saat development lokal):
+   ```bash
+   cp .env.example .env.local
+   ```
+2. Install dependency:
+   ```bash
+   npm install
+   ```
+3. Jalankan development server:
+   ```bash
+   npm run dev
+   ```
+4. Buka `http://localhost:3000` di browser. File database SQLite akan dibuat otomatis di `./data/todo.db`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Menjalankan Testing
 
-## Learn More
+```bash
+npm test
+```
 
-To learn more about Next.js, take a look at the following resources:
+Atau mode watch saat sedang mengubah kode:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run test:watch
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Catatan Deploy (Vercel + Database Cloud)
 
-## Deploy on Vercel
+Saat deploy ke **Vercel**, frontend dan API Route Next.js ikut ter-deploy bersama. Namun file SQLite lokal (`./data/todo.db`) **tidak** bisa dipakai di Vercel karena disk serverless bersifat sementara (*ephemeral*).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Solusi yang direkomendasikan:
+1. **Turso (libSQL / SQLite cloud)** — tetap bisa memakai sintaks SQLite yang sama.
+2. **Neon atau Supabase (PostgreSQL cloud)** — paling umum dipakai di industri.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Karena seluruh koneksi database dipusatkan di `src/lib/db.ts`, proses migrasi ke database cloud nanti cukup berfokus pada file tersebut.
