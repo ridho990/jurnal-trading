@@ -15,18 +15,18 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   weight: ["400", "500", "600", "700"],
 });
 
-/** Konfigurasi font monospace untuk potongan kode atau label endpoint API. */
+/** Konfigurasi font monospace untuk angka harga, rasio R:R, dan label endpoint API. */
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains-mono",
-  weight: ["400", "500"],
+  weight: ["400", "500", "600"],
 });
 
 /** Metadata SEO default untuk semua halaman aplikasi. */
 export const metadata: Metadata = {
-  title: "TugasKu — Belajar Backend Todo List (Next.js + Raw SQL)",
+  title: "Jurnal Trading — Perencanaan, Evaluasi & Rekapan (Next.js + Raw SQL)",
   description:
-    "Aplikasi Todo List sederhana dengan Next.js App Router, SQLite (SQL mentah), autentikasi JWT, dan verifikasi email untuk belajar pengembangan backend.",
+    "Aplikasi Jurnal Trading sederhana dengan Next.js App Router, SQLite (SQL mentah), autentikasi JWT, dan verifikasi email untuk belajar pengembangan backend.",
 };
 
 /** Properti komponen RootLayout. */

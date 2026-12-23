@@ -1,45 +1,45 @@
 /**
  * Halaman Beranda (`/`).
  *
- * Ini adalah Server Component: Next.js menjalankannya di server sebelum HTML
- * dikirim ke browser. Jika user sudah login (memiliki cookie JWT valid),
- * langsung arahkan ke `/todos`.
+ * Server Component yang mengecek sesi JWT user:
+ * - Jika sudah login -> langsung arahkan ke `/journal`.
+ * - Jika belum login -> tampilkan pengantar aplikasi Jurnal Trading.
  */
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 
-/** Daftar ringkas fitur backend yang ditampilkan di halaman beranda. */
-const LEARNING_HIGHLIGHTS = [
+/** Daftar ringkas fitur utama Jurnal Trading yang ditampilkan di beranda. */
+const FEATURE_HIGHLIGHTS = [
   {
-    title: "SQLite + SQL Mentah",
+    title: "Rencana & Rasio R:R",
     description:
-      "Query CREATE, SELECT, INSERT, UPDATE, dan DELETE ditulis langsung dengan parameterized query (?).",
-    tag: "src/lib/db.ts",
+      "Catat Support, Resistance, Entry, SL, dan TP. Rasio Risk:Reward dihitung otomatis oleh backend.",
+    tag: "src/lib/trade-math.ts",
   },
   {
-    title: "Autentikasi JWT",
+    title: "Eksekusi & Hasil",
     description:
-      "Password di-hash dengan bcrypt, sesi disimpan di token JWT HS256 dalam cookie HttpOnly yang aman.",
-    tag: "src/lib/auth.ts",
+      "Tandai rencana yang dieksekusi, lalu catat harga keluar untuk menghitung Profit, Minus, atau BEP.",
+    tag: "PATCH /api/trades/[id]",
   },
   {
-    title: "Verifikasi Email",
+    title: "Rekapan Performa",
     description:
-      "Token acak di-hash SHA-256 sebelum disimpan di database, lalu diverifikasi lewat transaksi SQLite.",
-    tag: "src/lib/email-verification.ts",
+      "Win Rate, Total PnL, Profit Factor, breakdown per pasar, dan kurva ekuitas dari query SQL mentah.",
+    tag: "GET /api/trades/summary",
   },
 ];
 
 /**
  * Komponen halaman beranda.
  *
- * @returns Landing page sederhana atau redirect ke `/todos` jika sudah login.
+ * @returns Landing page Jurnal Trading atau redirect ke `/journal` jika sudah login.
  */
 export default async function HomePage() {
   const user = await getCurrentUser();
   if (user) {
-    redirect("/todos");
+    redirect("/journal");
   }
 
   return (
@@ -59,12 +59,12 @@ export default async function HomePage() {
               strokeLinejoin="round"
               aria-hidden="true"
             >
-              <path d="M9 11l3 3L22 4" />
-              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+              <path d="M3 3v18h18" />
+              <path d="M7 15l4-4 3 3 6-6" />
             </svg>
           </span>
           <span className="text-lg font-bold tracking-tight text-stone-900">
-            TugasKu
+            Jurnal Trading
           </span>
         </div>
 
@@ -87,12 +87,12 @@ export default async function HomePage() {
       {/* Hero utama */}
       <section className="my-16 text-center">
         <h1 className="mx-auto max-w-2xl text-4xl font-bold tracking-tight text-stone-900 sm:text-5xl">
-          Kelola tugas harian sambil belajar backend Next.js.
+          Rencanakan setup, evaluasi eksekusi, dan pantau performa trading.
         </h1>
         <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-stone-600">
-          Aplikasi Todo List full-stack dengan SQLite (SQL mentah), autentikasi
-          JWT, verifikasi email, dan komentar kode lengkap di setiap fungsi agar
-          mudah dipelajari.
+          Aplikasi Jurnal Trading full-stack dengan Next.js App Router, SQLite
+          (SQL mentah), autentikasi JWT, verifikasi email, dan automated testing
+          Vitest.
         </p>
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
@@ -100,7 +100,7 @@ export default async function HomePage() {
             href="/register"
             className="rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
           >
-            Mulai Buat Akun
+            Mulai Buat Jurnal
           </Link>
           <Link
             href="/login"
@@ -110,9 +110,9 @@ export default async function HomePage() {
           </Link>
         </div>
 
-        {/* Ringkasan konsep backend */}
+        {/* Ringkasan fitur & modul backend */}
         <div className="mt-16 grid gap-5 text-left sm:grid-cols-3">
-          {LEARNING_HIGHLIGHTS.map((item) => (
+          {FEATURE_HIGHLIGHTS.map((item) => (
             <article
               key={item.title}
               className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"

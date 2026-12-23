@@ -47,8 +47,8 @@ export default function LoginPage() {
         return;
       }
 
-      // Refresh router cache agar Server Component `/todos` membaca cookie JWT baru.
-      router.push("/todos");
+      // Refresh router cache agar Server Component `/journal` membaca cookie JWT baru.
+      router.push("/journal");
       router.refresh();
     } catch {
       setErrorMessage("Tidak dapat terhubung ke server. Coba lagi.");
@@ -60,7 +60,7 @@ export default function LoginPage() {
   return (
     <AuthShell
       title="Masuk ke akunmu"
-      subtitle="Lanjutkan mengelola daftar tugasmu. Sesi dilindungi dengan JWT di cookie HttpOnly."
+      subtitle="Lanjutkan mencatat rencana dan evaluasi tradingmu. Sesi dilindungi JWT di cookie HttpOnly."
       footer={
         <>
           Belum punya akun?{" "}

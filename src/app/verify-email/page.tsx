@@ -63,7 +63,7 @@ function VerifyEmailContent() {
         setStatus("success");
         setMessage(
           data.message ??
-            "Email berhasil diverifikasi! Sekarang semua fitur Todo List sudah aktif."
+            "Email berhasil diverifikasi! Sekarang semua fitur Jurnal Trading sudah aktif."
         );
       } catch {
         if (isCancelled) return;
@@ -113,10 +113,10 @@ function VerifyEmailContent() {
 
         <div className="flex flex-col gap-2.5 sm:flex-row">
           <Link
-            href="/todos"
+            href="/journal"
             className="flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
           >
-            Buka Todo List
+            Buka Jurnal Trading
           </Link>
           <Link
             href="/login"

@@ -62,7 +62,7 @@ export default function RegisterPage() {
         setVerificationUrl(data.devVerificationUrl);
         setIsRegistered(true);
       } else {
-        router.push("/todos");
+        router.push("/journal");
         router.refresh();
       }
     } catch {
@@ -117,12 +117,12 @@ export default function RegisterPage() {
           <button
             type="button"
             onClick={() => {
-              router.push("/todos");
+              router.push("/journal");
               router.refresh();
             }}
             className="w-full cursor-pointer rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm font-semibold text-stone-700 transition-colors hover:bg-stone-100"
           >
-            Lanjut ke Todo List Dulu
+            Lanjut ke Jurnal Trading Dulu
           </button>
         </div>
       ) : (

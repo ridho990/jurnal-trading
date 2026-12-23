@@ -40,11 +40,11 @@ export function AuthShell({ title, subtitle, children, footer }: AuthShellProps)
             strokeLinejoin="round"
             aria-hidden="true"
           >
-            <path d="M9 11l3 3L22 4" />
-            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            <path d="M3 3v18h18" />
+            <path d="M7 15l4-4 3 3 6-6" />
           </svg>
         </span>
-        <span className="text-lg font-bold tracking-tight">TugasKu</span>
+        <span className="text-lg font-bold tracking-tight">Jurnal Trading</span>
       </Link>
 
       {/* Kartu utama form */}
