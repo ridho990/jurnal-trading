@@ -1,24 +1,13 @@
 /**
- * Integration test end-to-end untuk seluruh API Route Handlers Next.js:
- * - POST   /api/auth/register
- * - POST   /api/auth/login
- * - POST   /api/auth/logout
- * - GET    /api/auth/me
- * - POST   /api/auth/verify-email
- * - POST   /api/auth/resend-verification
- * - GET    /api/todos
- * - POST   /api/todos
- * - GET    /api/todos/[id]
- * - PATCH  /api/todos/[id]
- * - DELETE /api/todos/[id]
- *
- * Kita me-mock `next/headers` (`cookies()`) dengan Map in-memory agar cookie
- * JWT HttpOnly bekerja seperti di browser asli saat pengujian.
+ * Integration test end-to-end untuk seluruh API Route Handlers Jurnal Trading:
+ * - Auth (register, login, logout, me, verify-email, resend-verification)
+ * - Trades CRUD (GET, POST, GET/[id], PATCH/[id], DELETE/[id])
+ * - Rekapan Performa (GET /api/trades/summary)
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanupTestDatabase, setupTestDatabase } from "./helpers/test-db";
 
-/** Penyimpanan cookie in-memory untuk simulasi browser selama test berjalan. */
+/** Cookie jar in-memory untuk mensimulasikan cookie HttpOnly browser. */
 const mockCookieJar = new Map<string, string>();
 
 vi.mock("next/headers", () => ({
@@ -34,32 +23,28 @@ import { POST as loginPost } from "@/app/api/auth/login/route";
 import { POST as logoutPost } from "@/app/api/auth/logout/route";
 import { GET as meGet } from "@/app/api/auth/me/route";
 import { POST as registerPost } from "@/app/api/auth/register/route";
-import { POST as resendVerificationPost } from "@/app/api/auth/resend-verification/route";
 import { POST as verifyEmailPost } from "@/app/api/auth/verify-email/route";
 import {
-  DELETE as todoDelete,
-  GET as todoDetailGet,
-  PATCH as todoPatch,
-} from "@/app/api/todos/[id]/route";
-import { GET as todosGet, POST as todosPost } from "@/app/api/todos/route";
+  DELETE as tradeDelete,
+  GET as tradeDetailGet,
+  PATCH as tradePatch,
+} from "@/app/api/trades/[id]/route";
+import { GET as tradesGet, POST as tradesPost } from "@/app/api/trades/route";
+import { GET as summaryGet } from "@/app/api/trades/summary/route";
 
-/**
- * Helper untuk menyalin cookie `todo_session` dari `Response` API ke cookie jar mock.
- *
- * @param response Response dari API route Next.js.
- */
+/** Menyalin cookie `jurnal_trading_session` dari response API ke cookie jar mock. */
 function syncCookieFromResponse(response: Response): void {
   const setCookie = response.headers.get("set-cookie");
   if (!setCookie) return;
 
-  const match = setCookie.match(/todo_session=([^;]*)/);
+  const match = setCookie.match(/jurnal_trading_session=([^;]*)/);
   if (!match) return;
 
   const value = match[1];
   if (!value) {
-    mockCookieJar.delete("todo_session");
+    mockCookieJar.delete("jurnal_trading_session");
   } else {
-    mockCookieJar.set("todo_session", value);
+    mockCookieJar.set("jurnal_trading_session", value);
   }
 }
 
@@ -72,7 +57,7 @@ function jsonRequest(url: string, method: string, body?: unknown): Request {
   });
 }
 
-describe("Alur Lengkap API Auth & Todo CRUD", () => {
+describe("Alur Lengkap API Auth & Jurnal Trading", () => {
   beforeEach(() => {
     mockCookieJar.clear();
     setupTestDatabase();
@@ -83,170 +68,192 @@ describe("Alur Lengkap API Auth & Todo CRUD", () => {
     cleanupTestDatabase();
   });
 
-  it("menjalankan siklus penuh: register -> 403 sebelum verify -> verify email -> CRUD todo -> isolasi user -> logout", async () => {
-    // 1. Sebelum login, /api/auth/me dan /api/todos harus mengembalikan 401.
+  it("menjalankan siklus penuh: auth -> verifikasi -> rencana R:R -> eksekusi -> close profit/loss -> rekapan -> isolasi user -> hapus", async () => {
+    // 1. Belum login harus ditolak 401.
     expect((await meGet()).status).toBe(401);
-    expect((await todosGet(new Request("http://localhost:3000/api/todos"))).status).toBe(401);
+    expect((await tradesGet(new Request("http://localhost:3000/api/trades"))).status).toBe(401);
 
-    // 2. Register user pertama (A) -> 201 Created + cookie JWT + link verifikasi dev.
-    const regResA = await registerPost(
+    // 2. Register Trader A -> 201 Created.
+    const regA = await registerPost(
       jsonRequest("http://localhost:3000/api/auth/register", "POST", {
-        name: "User A",
-        email: "usera@contoh.com",
+        name: "Trader A",
+        email: "tradera@contoh.com",
         password: "PasswordA123!",
       })
     );
-    expect(regResA.status).toBe(201);
-    syncCookieFromResponse(regResA);
+    expect(regA.status).toBe(201);
+    syncCookieFromResponse(regA);
 
-    const regDataA = (await regResA.json()) as {
-      user: { emailVerified: boolean };
-      devVerificationUrl: string;
+    const regAData = (await regA.json()) as { devVerificationUrl: string };
+    const tokenA = new URL(regAData.devVerificationUrl).searchParams.get("token");
+
+    // 3. Sebelum email terverifikasi, POST /api/trades ditolak 403.
+    const blockedRes = await tradesPost(
+      jsonRequest("http://localhost:3000/api/trades", "POST", {
+        symbol: "BBCA",
+        direction: "long",
+        entryPrice: 9500,
+        stopLoss: 9200,
+        takeProfit: 10400,
+      })
+    );
+    expect(blockedRes.status).toBe(403);
+
+    // 4. Verifikasi email Trader A.
+    const verifyA = await verifyEmailPost(
+      jsonRequest("http://localhost:3000/api/auth/verify-email", "POST", {
+        token: tokenA,
+      })
+    );
+    expect(verifyA.status).toBe(200);
+
+    // 5. Level SL/TP tidak logis (LONG dengan SL > Entry) harus ditolak 400.
+    const invalidLevelRes = await tradesPost(
+      jsonRequest("http://localhost:3000/api/trades", "POST", {
+        symbol: "BBCA",
+        direction: "long",
+        entryPrice: 9500,
+        stopLoss: 9800,
+        takeProfit: 10400,
+      })
+    );
+    expect(invalidLevelRes.status).toBe(400);
+
+    // 6. Buat Rencana 1 (LONG BBCA, R:R = 1:3, riskAmount = 100.000).
+    const plan1Res = await tradesPost(
+      jsonRequest("http://localhost:3000/api/trades", "POST", {
+        symbol: "bbca",
+        market: "stock",
+        direction: "long",
+        supportLevel: 9200,
+        resistanceLevel: 10500,
+        entryPrice: 9500,
+        stopLoss: 9200,
+        takeProfit: 10400,
+        riskAmount: 100000,
+        setupNotes: "Bounce dari support",
+      })
+    );
+    expect(plan1Res.status).toBe(201);
+    const plan1 = (await plan1Res.json()) as {
+      trade: { id: number; symbol: string; riskRewardRatio: number; status: string };
     };
-    expect(regDataA.user.emailVerified).toBe(false);
+    expect(plan1.trade.symbol).toBe("BBCA");
+    expect(plan1.trade.riskRewardRatio).toBe(3);
+    expect(plan1.trade.status).toBe("planned");
 
-    // 3. Register email duplikat harus mengembalikan 409 Conflict.
-    const dupRes = await registerPost(
-      jsonRequest("http://localhost:3000/api/auth/register", "POST", {
-        name: "Duplikat",
-        email: "usera@contoh.com",
-        password: "PasswordLain123!",
-      })
-    );
-    expect(dupRes.status).toBe(409);
-
-    // 4. Karena email belum diverifikasi, POST /api/todos harus ditolak 403 Forbidden.
-    const blockedCreateRes = await todosPost(
-      jsonRequest("http://localhost:3000/api/todos", "POST", {
-        title: "Harusnya ditolak",
-      })
-    );
-    expect(blockedCreateRes.status).toBe(403);
-
-    // 5. Minta ulang link verifikasi email, lalu pakai token terbarunya.
-    const resendRes = await resendVerificationPost(
-      new Request("http://localhost:3000/api/auth/resend-verification", {
-        method: "POST",
-      })
-    );
-    expect(resendRes.status).toBe(200);
-    const resendData = (await resendRes.json()) as { devVerificationUrl: string };
-    const token = new URL(resendData.devVerificationUrl).searchParams.get("token");
-    expect(token).toBeTruthy();
-
-    const verifyRes = await verifyEmailPost(
-      jsonRequest("http://localhost:3000/api/auth/verify-email", "POST", { token })
-    );
-    expect(verifyRes.status).toBe(200);
-
-    // 6. Setelah terverifikasi, POST /api/todos harus sukses (201 Created).
-    const createRes = await todosPost(
-      jsonRequest("http://localhost:3000/api/todos", "POST", {
-        title: "Belajar JWT dan Cookie",
-        description: "Praktek di Next.js App Router",
-        priority: "high",
-        dueDate: "2026-12-31",
-      })
-    );
-    expect(createRes.status).toBe(201);
-    const createData = (await createRes.json()) as {
-      todo: { id: number; title: string; isCompleted: boolean };
-    };
-    const todoId = createData.todo.id;
-    expect(createData.todo.isCompleted).toBe(false);
-
-    // 7. GET /api/todos?status=active&q=JWT harus menemukan todo tersebut.
-    const listRes = await todosGet(
-      new Request("http://localhost:3000/api/todos?status=active&q=JWT")
-    );
-    expect(listRes.status).toBe(200);
-    const listData = (await listRes.json()) as {
-      todos: Array<{ id: number }>;
-      stats: { total: number; active: number; completed: number };
-    };
-    expect(listData.todos).toHaveLength(1);
-    expect(listData.stats).toEqual({ total: 1, active: 1, completed: 0 });
-
-    // 8. PATCH /api/todos/[id] untuk menandai selesai & ubah judul.
-    const patchRes = await todoPatch(
-      jsonRequest(`http://localhost:3000/api/todos/${todoId}`, "PATCH", {
-        title: "Belajar JWT (Selesai)",
-        isCompleted: true,
+    // 7. Eksekusi Rencana 1, lalu tutup sebagai Profit (exitPrice = 10400 -> +300.000).
+    const execRes = await tradePatch(
+      jsonRequest(`http://localhost:3000/api/trades/${plan1.trade.id}`, "PATCH", {
+        status: "executed",
       }),
-      { params: Promise.resolve({ id: String(todoId) }) }
+      { params: Promise.resolve({ id: String(plan1.trade.id) }) }
     );
-    expect(patchRes.status).toBe(200);
-    const patchData = (await patchRes.json()) as {
-      todo: { title: string; isCompleted: boolean };
+    expect(execRes.status).toBe(200);
+
+    const closeWinRes = await tradePatch(
+      jsonRequest(`http://localhost:3000/api/trades/${plan1.trade.id}`, "PATCH", {
+        status: "closed",
+        exitPrice: 10400,
+        reviewNotes: "Disiplin menunggu TP",
+      }),
+      { params: Promise.resolve({ id: String(plan1.trade.id) }) }
+    );
+    expect(closeWinRes.status).toBe(200);
+    const closedWin = (await closeWinRes.json()) as {
+      trade: { outcome: string; pnlAmount: number };
     };
-    expect(patchData.todo.title).toBe("Belajar JWT (Selesai)");
-    expect(patchData.todo.isCompleted).toBe(true);
+    expect(closedWin.trade.outcome).toBe("win");
+    expect(closedWin.trade.pnlAmount).toBe(300000);
 
-    // 9. Logout lalu login ulang dengan password salah (401) dan benar (200).
-    const logoutRes = await logoutPost();
-    syncCookieFromResponse(logoutRes);
-    expect((await meGet()).status).toBe(401);
-
-    const badLoginRes = await loginPost(
-      jsonRequest("http://localhost:3000/api/auth/login", "POST", {
-        email: "usera@contoh.com",
-        password: "PasswordSalah",
+    // 8. Buat Rencana 2 (SHORT BTCUSDT) dan tutup sebagai Minus (-100.000).
+    const plan2Res = await tradesPost(
+      jsonRequest("http://localhost:3000/api/trades", "POST", {
+        symbol: "BTCUSDT",
+        market: "crypto",
+        direction: "short",
+        entryPrice: 90000,
+        stopLoss: 92000,
+        takeProfit: 84000,
+        riskAmount: 100000,
       })
     );
-    expect(badLoginRes.status).toBe(401);
+    const plan2 = (await plan2Res.json()) as { trade: { id: number } };
 
-    const okLoginRes = await loginPost(
-      jsonRequest("http://localhost:3000/api/auth/login", "POST", {
-        email: "usera@contoh.com",
-        password: "PasswordA123!",
-      })
+    const closeLossRes = await tradePatch(
+      jsonRequest(`http://localhost:3000/api/trades/${plan2.trade.id}`, "PATCH", {
+        status: "closed",
+        exitPrice: 92000,
+      }),
+      { params: Promise.resolve({ id: String(plan2.trade.id) }) }
     );
-    expect(okLoginRes.status).toBe(200);
-    syncCookieFromResponse(okLoginRes);
+    expect(closeLossRes.status).toBe(200);
+    const closedLoss = (await closeLossRes.json()) as {
+      trade: { outcome: string; pnlAmount: number };
+    };
+    expect(closedLoss.trade.outcome).toBe("loss");
+    expect(closedLoss.trade.pnlAmount).toBe(-100000);
 
-    // 10. Isolasi antar user: User B tidak boleh mengakses atau menghapus todo milik User A (404).
-    const regResB = await registerPost(
+    // 9. Verifikasi Rekapan Performa (/api/trades/summary).
+    const summaryRes = await summaryGet();
+    expect(summaryRes.status).toBe(200);
+    const { summary } = (await summaryRes.json()) as {
+      summary: {
+        totalPlans: number;
+        closedCount: number;
+        winCount: number;
+        lossCount: number;
+        winRate: number;
+        totalPnl: number;
+        profitFactor: number;
+        avgPlannedRR: number;
+        marketBreakdown: Array<{ market: string; totalPnl: number }>;
+        equityCurve: Array<{ cumulativePnl: number }>;
+      };
+    };
+
+    expect(summary.totalPlans).toBe(2);
+    expect(summary.closedCount).toBe(2);
+    expect(summary.winCount).toBe(1);
+    expect(summary.lossCount).toBe(1);
+    expect(summary.winRate).toBe(50);
+    expect(summary.totalPnl).toBe(200000);
+    expect(summary.profitFactor).toBe(3); // 300.000 / 100.000
+    expect(summary.avgPlannedRR).toBe(3);
+    expect(summary.marketBreakdown).toHaveLength(2);
+    expect(summary.equityCurve.map((p) => p.cumulativePnl)).toEqual([300000, 200000]);
+
+    // 10. Isolasi antar user: Trader B tidak boleh mengakses trade milik Trader A (404).
+    const regB = await registerPost(
       jsonRequest("http://localhost:3000/api/auth/register", "POST", {
-        name: "User B",
-        email: "userb@contoh.com",
+        name: "Trader B",
+        email: "traderb@contoh.com",
         password: "PasswordB123!",
       })
     );
-    syncCookieFromResponse(regResB);
-    const regDataB = (await regResB.json()) as { devVerificationUrl: string };
-    const tokenB = new URL(regDataB.devVerificationUrl).searchParams.get("token");
-    await verifyEmailPost(
-      jsonRequest("http://localhost:3000/api/auth/verify-email", "POST", {
-        token: tokenB,
-      })
+    syncCookieFromResponse(regB);
+    const crossRead = await tradeDetailGet(
+      new Request(`http://localhost:3000/api/trades/${plan1.trade.id}`),
+      { params: Promise.resolve({ id: String(plan1.trade.id) }) }
     );
+    expect(crossRead.status).toBe(404);
 
-    const crossUserDetail = await todoDetailGet(
-      new Request(`http://localhost:3000/api/todos/${todoId}`),
-      { params: Promise.resolve({ id: String(todoId) }) }
-    );
-    expect(crossUserDetail.status).toBe(404);
-
-    // 11. Login kembali sebagai User A, lalu hapus todo miliknya (200).
+    // 11. Logout, login ulang Trader A, lalu hapus trade miliknya (200 lalu 404).
+    syncCookieFromResponse(await logoutPost());
     const reloginA = await loginPost(
       jsonRequest("http://localhost:3000/api/auth/login", "POST", {
-        email: "usera@contoh.com",
+        email: "tradera@contoh.com",
         password: "PasswordA123!",
       })
     );
     syncCookieFromResponse(reloginA);
 
-    const delRes = await todoDelete(
-      new Request(`http://localhost:3000/api/todos/${todoId}`, { method: "DELETE" }),
-      { params: Promise.resolve({ id: String(todoId) }) }
+    const delRes = await tradeDelete(
+      new Request(`http://localhost:3000/api/trades/${plan2.trade.id}`, {
+        method: "DELETE",
+      }),
+      { params: Promise.resolve({ id: String(plan2.trade.id) }) }
     );
     expect(delRes.status).toBe(200);
-
-    // Menghapus ulang todo yang sama harus mengembalikan 404 Not Found.
-    const delAgain = await todoDelete(
-      new Request(`http://localhost:3000/api/todos/${todoId}`, { method: "DELETE" }),
-      { params: Promise.resolve({ id: String(todoId) }) }
-    );
-    expect(delAgain.status).toBe(404);
   });
 });

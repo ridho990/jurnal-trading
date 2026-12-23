@@ -1,19 +1,19 @@
 /**
  * Unit test untuk modul validasi Zod (`src/lib/validation.ts`).
- * Menguji seluruh schema auth dan todo (kasus valid & kasus tidak valid).
+ * Menguji seluruh schema auth dan jurnal trading.
  */
 import { describe, expect, it } from "vitest";
 import {
-  createTodoSchema,
+  createTradeSchema,
   getFirstZodErrorMessage,
   loginSchema,
   registerSchema,
-  updateTodoSchema,
+  updateTradeSchema,
   verifyEmailSchema,
 } from "@/lib/validation";
 
 describe("Schema Validasi Auth", () => {
-  it("menerima data registrasi yang valid dan menormalkan email ke huruf kecil", () => {
+  it("menerima data registrasi valid dan menormalkan email ke huruf kecil", () => {
     const result = registerSchema.safeParse({
       name: "  Budi Santoso  ",
       email: "  BUDI@Contoh.COM ",
@@ -41,50 +41,58 @@ describe("Schema Validasi Auth", () => {
   });
 
   it("menolak login dengan format email yang tidak valid", () => {
-    const result = loginSchema.safeParse({
-      email: "bukan-email",
-      password: "password123",
-    });
-
-    expect(result.success).toBe(false);
+    expect(
+      loginSchema.safeParse({ email: "bukan-email", password: "password123" }).success
+    ).toBe(false);
   });
 
   it("menolak token verifikasi email yang terlalu pendek", () => {
-    const result = verifyEmailSchema.safeParse({ token: "pendek" });
-    expect(result.success).toBe(false);
+    expect(verifyEmailSchema.safeParse({ token: "pendek" }).success).toBe(false);
   });
 });
 
-describe("Schema Validasi Todo", () => {
-  it("memberi nilai default pada description, priority, dan dueDate saat membuat todo", () => {
-    const result = createTodoSchema.safeParse({
-      title: "Belajar SQLite mentah",
+describe("Schema Validasi Jurnal Trading", () => {
+  it("menormalkan simbol ke huruf besar dan memberi nilai default yang sesuai", () => {
+    const result = createTradeSchema.safeParse({
+      symbol: "  btcusdt ",
+      direction: "long",
+      entryPrice: 90000,
+      stopLoss: 88000,
+      takeProfit: 96000,
     });
 
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.description).toBe("");
-      expect(result.data.priority).toBe("medium");
-      expect(result.data.dueDate).toBeNull();
+      expect(result.data.symbol).toBe("BTCUSDT");
+      expect(result.data.market).toBe("stock");
+      expect(result.data.supportLevel).toBeNull();
+      expect(result.data.setupNotes).toBe("");
     }
   });
 
-  it("menolak format dueDate yang bukan YYYY-MM-DD", () => {
-    const result = createTodoSchema.safeParse({
-      title: "Baca dokumentasi",
-      dueDate: "23-12-2026",
+  it("menolak harga entry negatif atau nol", () => {
+    const result = createTradeSchema.safeParse({
+      symbol: "BBCA",
+      direction: "long",
+      entryPrice: 0,
+      stopLoss: 9000,
+      takeProfit: 10000,
     });
 
     expect(result.success).toBe(false);
   });
 
-  it("menolak updateTodoSchema jika body JSON kosong tanpa satu pun field", () => {
-    const result = updateTodoSchema.safeParse({});
-    expect(result.success).toBe(false);
+  it("menolak updateTradeSchema jika body JSON kosong", () => {
+    expect(updateTradeSchema.safeParse({}).success).toBe(false);
   });
 
-  it("menerima update sebagian (misalnya hanya toggle isCompleted)", () => {
-    const result = updateTodoSchema.safeParse({ isCompleted: true });
+  it("menerima update sebagian untuk menutup posisi trading", () => {
+    const result = updateTradeSchema.safeParse({
+      status: "closed",
+      exitPrice: 95000,
+      reviewNotes: "Disiplin mengikuti rencana.",
+    });
+
     expect(result.success).toBe(true);
   });
 });

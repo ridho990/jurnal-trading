@@ -2,9 +2,9 @@
  * Helper database sementara khusus untuk pengujian (testing).
  *
  * Prinsip penting testing:
- * Test tidak boleh menyentuh database asli (`./data/todo.db`).
+ * Test tidak boleh menyentuh database asli (`./data/journal.db`).
  * Helper ini membuat file SQLite terisolasi di folder OS temp (`/tmp/...`),
- * mereset singleton `globalThis.__todoSqliteDb`, dan membersihkan file tersebut
+ * mereset singleton `globalThis.__jurnalTradingSqliteDb`, dan membersihkan file tersebut
  * setelah selesai.
  */
 import fs from "node:fs";
@@ -15,20 +15,19 @@ import { getDb } from "@/lib/db";
 
 /** Referensi ke object singleton internal yang dipakai `src/lib/db.ts`. */
 const globalForDb = globalThis as unknown as {
-  __todoSqliteDb?: Database.Database;
+  __jurnalTradingSqliteDb?: Database.Database;
 };
 
 /** Menyimpan path database sementara yang sedang dipakai test aktif. */
 let activeTempDbPath: string | null = null;
 
 /**
- * Menutup koneksi SQLite yang aktif lalu menghapus file `.db`, `.db-wal`, dan `.db-shm`
- * sementara jika masih ada.
+ * Menutup koneksi SQLite yang aktif lalu menghapus file sementara jika masih ada.
  */
 export function cleanupTestDatabase(): void {
-  if (globalForDb.__todoSqliteDb) {
-    globalForDb.__todoSqliteDb.close();
-    globalForDb.__todoSqliteDb = undefined;
+  if (globalForDb.__jurnalTradingSqliteDb) {
+    globalForDb.__jurnalTradingSqliteDb.close();
+    globalForDb.__jurnalTradingSqliteDb = undefined;
   }
 
   if (activeTempDbPath) {
@@ -41,14 +40,14 @@ export function cleanupTestDatabase(): void {
 }
 
 /**
- * Menyiapkan database SQLite kosong baru khusus untuk satu test suite / test case.
+ * Menyiapkan database SQLite kosong baru khusus untuk satu test case.
  *
  * @returns Instance koneksi database SQLite sementara yang siap dipakai.
  */
 export function setupTestDatabase(): Database.Database {
   cleanupTestDatabase();
 
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "todo-nextjs-test-"));
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jurnal-trading-test-"));
   activeTempDbPath = path.join(tempDir, "test.db");
   process.env.DATABASE_PATH = activeTempDbPath;
   process.env.JWT_SECRET = "test-jwt-secret-key-minimal-32-karakter-aman";
