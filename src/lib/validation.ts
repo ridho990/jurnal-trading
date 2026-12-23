@@ -2,8 +2,8 @@
  * Modul validasi input request menggunakan `zod`.
  *
  * Prinsip penting backend: "Jangan pernah percaya data yang dikirim dari client!"
- * Setiap body request harus divalidasi tipe, panjang, dan formatnya sebelum
- * diproses atau dimasukkan ke query SQL.
+ * Setiap body request harus divalidasi tipe, panjang, dan format angkanya
+ * sebelum diproses atau dimasukkan ke query SQL.
  */
 import { z } from "zod";
 
@@ -37,63 +37,93 @@ export const verifyEmailSchema = z.object({
   token: z.string().trim().min(16, "Token verifikasi tidak valid."),
 });
 
-/** Schema validasi untuk nilai prioritas todo. */
-export const todoPrioritySchema = z.enum(["low", "medium", "high"]);
+/** Schema validasi untuk jenis pasar trading. */
+export const tradeMarketSchema = z.enum(["stock", "crypto", "forex", "commodity"]);
+
+/** Schema validasi untuk arah posisi trading. */
+export const tradeDirectionSchema = z.enum(["long", "short"]);
+
+/** Schema validasi untuk status siklus hidup rencana trading. */
+export const tradeStatusSchema = z.enum([
+  "planned",
+  "executed",
+  "closed",
+  "cancelled",
+]);
+
+/** Schema validasi untuk hasil akhir posisi trading. */
+export const tradeOutcomeSchema = z.enum(["win", "loss", "breakeven"]);
 
 /**
- * Helper regex sederhana untuk memastikan format tanggal adalah YYYY-MM-DD.
- * Dipakai pada field opsional `dueDate`.
+ * Helper Zod untuk angka opsional yang boleh dikirim sebagai `null`, `undefined`,
+ * atau string kosong `""` dari form HTML, lalu diubah menjadi `number | null`.
  */
-const isoDateSchema = z
-  .string()
-  .trim()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal harus YYYY-MM-DD.");
+const optionalPositiveNumber = z
+  .union([z.number().positive("Nilai harus lebih besar dari 0."), z.null(), z.literal("")])
+  .optional()
+  .transform((value) => {
+    if (value === undefined || value === "" || value === null) return null;
+    return value;
+  });
 
-/** Schema validasi untuk membuat todo baru (`POST /api/todos`). */
-export const createTodoSchema = z.object({
-  title: z
+/**
+ * Schema validasi untuk membuat rencana trading baru (`POST /api/trades`).
+ * Validasi logika urutan harga (SL/Entry/TP) dilakukan oleh `validateTradeLevels`
+ * di `src/lib/trade-math.ts`.
+ */
+export const createTradeSchema = z.object({
+  symbol: z
     .string()
     .trim()
-    .min(1, "Judul todo wajib diisi.")
-    .max(150, "Judul todo maksimal 150 karakter."),
-  description: z
+    .toUpperCase()
+    .min(1, "Simbol / ticker wajib diisi (contoh: BBCA, BTCUSDT, XAUUSD).")
+    .max(20, "Simbol maksimal 20 karakter."),
+  market: tradeMarketSchema.optional().default("stock"),
+  direction: tradeDirectionSchema,
+  supportLevel: optionalPositiveNumber,
+  resistanceLevel: optionalPositiveNumber,
+  entryPrice: z.number().positive("Harga entry harus lebih besar dari 0."),
+  stopLoss: z.number().positive("Stop Loss (SL) harus lebih besar dari 0."),
+  takeProfit: z.number().positive("Take Profit (TP) harus lebih besar dari 0."),
+  riskAmount: optionalPositiveNumber,
+  positionSize: optionalPositiveNumber,
+  setupNotes: z
     .string()
     .trim()
-    .max(1000, "Deskripsi maksimal 1000 karakter.")
+    .max(2000, "Catatan setup maksimal 2000 karakter.")
     .optional()
     .default(""),
-  priority: todoPrioritySchema.optional().default("medium"),
-  dueDate: z.union([isoDateSchema, z.literal(""), z.null()]).optional().transform((value) => {
-    if (!value) return null;
-    return value;
-  }),
 });
 
 /**
- * Schema validasi untuk memperbarui todo (`PATCH /api/todos/[id]`).
- * Semua field bersifat opsional agar client bisa mengirim perubahan sebagian
- * (misalnya hanya toggle `isCompleted`).
+ * Schema validasi untuk memperbarui rencana, mengeksekusi, atau menutup trade
+ * (`PATCH /api/trades/[id]`).
+ * Semua field bersifat opsional agar client bisa mengirim perubahan sebagian.
  */
-export const updateTodoSchema = z
+export const updateTradeSchema = z
   .object({
-    title: z
+    symbol: z
       .string()
       .trim()
-      .min(1, "Judul todo tidak boleh kosong.")
-      .max(150, "Judul todo maksimal 150 karakter.")
+      .toUpperCase()
+      .min(1, "Simbol tidak boleh kosong.")
+      .max(20, "Simbol maksimal 20 karakter.")
       .optional(),
-    description: z
-      .string()
-      .trim()
-      .max(1000, "Deskripsi maksimal 1000 karakter.")
-      .optional(),
-    priority: todoPrioritySchema.optional(),
-    isCompleted: z.boolean().optional(),
-    dueDate: z.union([isoDateSchema, z.literal(""), z.null()]).optional().transform((value) => {
-      if (value === undefined) return undefined;
-      if (!value) return null;
-      return value;
-    }),
+    market: tradeMarketSchema.optional(),
+    direction: tradeDirectionSchema.optional(),
+    status: tradeStatusSchema.optional(),
+    supportLevel: z.number().positive("Support harus > 0.").nullable().optional(),
+    resistanceLevel: z.number().positive("Resistance harus > 0.").nullable().optional(),
+    entryPrice: z.number().positive("Entry harus > 0.").optional(),
+    stopLoss: z.number().positive("Stop Loss harus > 0.").optional(),
+    takeProfit: z.number().positive("Take Profit harus > 0.").optional(),
+    riskAmount: z.number().positive("Nominal risiko harus > 0.").nullable().optional(),
+    positionSize: z.number().positive("Ukuran posisi harus > 0.").nullable().optional(),
+    setupNotes: z.string().trim().max(2000, "Catatan setup maksimal 2000 karakter.").optional(),
+    // Field hasil eksekusi / penutupan posisi
+    exitPrice: z.number().positive("Harga keluar (exit) harus > 0.").nullable().optional(),
+    pnlAmount: z.number().finite("Nominal PnL tidak valid.").nullable().optional(),
+    reviewNotes: z.string().trim().max(2000, "Catatan evaluasi maksimal 2000 karakter.").optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "Minimal satu field harus dikirim untuk diperbarui.",

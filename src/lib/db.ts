@@ -22,7 +22,7 @@ const globalForDb = globalThis as unknown as {
 /**
  * Menentukan lokasi file database SQLite.
  * Mengambil nilai dari environment variable `DATABASE_PATH` jika tersedia,
- * atau menggunakan default `./data/todo.db` di dalam root proyek.
+ * atau menggunakan default `./data/journal.db` di dalam root proyek.
  */
 function resolveDatabasePath(): string {
   const configuredPath = process.env.DATABASE_PATH?.trim();
@@ -31,7 +31,7 @@ function resolveDatabasePath(): string {
       ? configuredPath
       : path.join(/*turbopackIgnore: true*/ process.cwd(), configuredPath);
   }
-  return path.join(process.cwd(), "data", "todo.db");
+  return path.join(process.cwd(), "data", "journal.db");
 }
 
 /**
@@ -49,7 +49,7 @@ function initializeSchema(db: Database.Database): void {
 
   // Menjalankan SQL mentah untuk membuat 3 tabel + index pendukung.
   db.exec(`
-    -- Tabel 1: Menyimpan data akun pengguna.
+    -- Tabel 1: Menyimpan data akun pengguna (trader).
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
@@ -76,23 +76,49 @@ function initializeSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_verification_tokens_user_id
       ON email_verification_tokens(user_id);
 
-    -- Tabel 3: Menyimpan daftar todo milik masing-masing pengguna.
-    CREATE TABLE IF NOT EXISTS todos (
+    -- Tabel 3: Menyimpan rencana & hasil jurnal trading milik masing-masing user.
+    CREATE TABLE IF NOT EXISTS trades (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
-      title TEXT NOT NULL,
-      description TEXT NOT NULL DEFAULT '',
-      priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high')),
-      is_completed INTEGER NOT NULL DEFAULT 0 CHECK (is_completed IN (0, 1)),
-      due_date TEXT,
+      symbol TEXT NOT NULL,
+      market TEXT NOT NULL DEFAULT 'stock'
+        CHECK (market IN ('stock', 'crypto', 'forex', 'commodity')),
+      direction TEXT NOT NULL
+        CHECK (direction IN ('long', 'short')),
+      status TEXT NOT NULL DEFAULT 'planned'
+        CHECK (status IN ('planned', 'executed', 'closed', 'cancelled')),
+      support_level REAL,
+      resistance_level REAL,
+      entry_price REAL NOT NULL,
+      stop_loss REAL NOT NULL,
+      take_profit REAL NOT NULL,
+      risk_amount REAL,
+      position_size REAL,
+      risk_reward_ratio REAL NOT NULL,
+      setup_notes TEXT NOT NULL DEFAULT '',
+      outcome TEXT
+        CHECK (outcome IN ('win', 'loss', 'breakeven') OR outcome IS NULL),
+      exit_price REAL,
+      pnl_amount REAL,
+      pnl_percent REAL,
+      review_notes TEXT NOT NULL DEFAULT '',
+      planned_at TEXT NOT NULL DEFAULT (datetime('now')),
+      executed_at TEXT,
+      closed_at TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     );
 
-    -- Index gabungan agar filter todo milik user tertentu berjalan cepat.
-    CREATE INDEX IF NOT EXISTS idx_todos_user_status
-      ON todos(user_id, is_completed);
+    -- Index gabungan agar filter jurnal berdasarkan user, status, dan hasil cepat.
+    CREATE INDEX IF NOT EXISTS idx_trades_user_status
+      ON trades(user_id, status);
+
+    CREATE INDEX IF NOT EXISTS idx_trades_user_outcome
+      ON trades(user_id, outcome);
+
+    CREATE INDEX IF NOT EXISTS idx_trades_user_market
+      ON trades(user_id, market);
   `);
 }
 
