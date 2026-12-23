@@ -52,19 +52,19 @@ describe("Schema Validasi Auth", () => {
 });
 
 describe("Schema Validasi Jurnal Trading", () => {
-  it("menormalkan simbol ke huruf besar dan memberi nilai default yang sesuai", () => {
+  it("menormalkan kode saham ke huruf besar dan memberi default bursa idx", () => {
     const result = createTradeSchema.safeParse({
-      symbol: "  btcusdt ",
+      symbol: "  bbca ",
       direction: "long",
-      entryPrice: 90000,
-      stopLoss: 88000,
-      takeProfit: 96000,
+      entryPrice: 9500,
+      stopLoss: 9200,
+      takeProfit: 10400,
     });
 
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.symbol).toBe("BTCUSDT");
-      expect(result.data.market).toBe("stock");
+      expect(result.data.symbol).toBe("BBCA");
+      expect(result.data.market).toBe("idx");
       expect(result.data.supportLevel).toBeNull();
       expect(result.data.setupNotes).toBe("");
     }

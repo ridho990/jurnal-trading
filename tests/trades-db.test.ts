@@ -27,7 +27,7 @@ describe("Skema SQLite Trades & Relasi Foreign Key", () => {
     db.prepare(
       `INSERT INTO trades (user_id, symbol, market, direction, entry_price, stop_loss, take_profit, risk_reward_ratio)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(userId, "BBCA", "stock", "long", 9500, 9200, 10400, 3);
+    ).run(userId, "BBCA", "idx", "long", 9500, 9200, 10400, 3);
 
     db.prepare(
       "INSERT INTO email_verification_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)"
@@ -75,7 +75,7 @@ describe("Mapper mapTradeRow", () => {
       id: 1,
       user_id: 3,
       symbol: "BBCA",
-      market: "stock",
+      market: "idx",
       direction: "long",
       status: "closed",
       support_level: 9200,

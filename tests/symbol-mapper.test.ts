@@ -1,28 +1,23 @@
 /**
- * Unit test untuk helper pemetaan ticker TradingView (`src/lib/symbol-mapper.ts`).
+ * Unit test untuk helper pemetaan ticker saham TradingView (`src/lib/symbol-mapper.ts`).
  */
 import { describe, expect, it } from "vitest";
 import { toTradingViewSymbol } from "@/lib/symbol-mapper";
 
-describe("Helper toTradingViewSymbol", () => {
+describe("Helper toTradingViewSymbol (Saham)", () => {
   it("memetakan saham Indonesia ke prefix IDX secara default", () => {
-    expect(toTradingViewSymbol("bbca", "stock")).toBe("IDX:BBCA");
+    expect(toTradingViewSymbol("bbca", "idx")).toBe("IDX:BBCA");
   });
 
-  it("memetakan crypto ke BINANCE dan menghapus tanda slash", () => {
-    expect(toTradingViewSymbol("btc/usdt", "crypto")).toBe("BINANCE:BTCUSDT");
-  });
-
-  it("memetakan forex ke FX dan komoditas ke OANDA", () => {
-    expect(toTradingViewSymbol("eurusd", "forex")).toBe("FX:EURUSD");
-    expect(toTradingViewSymbol("xauusd", "commodity")).toBe("OANDA:XAUUSD");
+  it("memetakan saham Amerika ke prefix NASDAQ secara default", () => {
+    expect(toTradingViewSymbol("aapl", "us")).toBe("NASDAQ:AAPL");
   });
 
   it("mempertahankan exchange jika user sudah menuliskannya manual", () => {
-    expect(toTradingViewSymbol("NASDAQ:AAPL", "stock")).toBe("NASDAQ:AAPL");
+    expect(toTradingViewSymbol("NYSE:JPM", "us")).toBe("NYSE:JPM");
   });
 
   it("mengembalikan IDX:BBCA jika input simbol kosong", () => {
-    expect(toTradingViewSymbol("   ", "stock")).toBe("IDX:BBCA");
+    expect(toTradingViewSymbol("   ", "idx")).toBe("IDX:BBCA");
   });
 });

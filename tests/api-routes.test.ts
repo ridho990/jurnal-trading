@@ -119,11 +119,11 @@ describe("Alur Lengkap API Auth & Jurnal Trading", () => {
     );
     expect(invalidLevelRes.status).toBe(400);
 
-    // 6. Buat Rencana 1 (LONG BBCA, R:R = 1:3, riskAmount = 100.000).
+    // 6. Buat Rencana 1 (LONG BBCA / Saham IDX, R:R = 1:3, riskAmount = 100.000).
     const plan1Res = await tradesPost(
       jsonRequest("http://localhost:3000/api/trades", "POST", {
         symbol: "bbca",
-        market: "stock",
+        market: "idx",
         direction: "long",
         supportLevel: 9200,
         resistanceLevel: 10500,
@@ -166,15 +166,15 @@ describe("Alur Lengkap API Auth & Jurnal Trading", () => {
     expect(closedWin.trade.outcome).toBe("win");
     expect(closedWin.trade.pnlAmount).toBe(300000);
 
-    // 8. Buat Rencana 2 (SHORT BTCUSDT) dan tutup sebagai Minus (-100.000).
+    // 8. Buat Rencana 2 (SHORT AAPL / Saham US) dan tutup sebagai Minus (-100.000).
     const plan2Res = await tradesPost(
       jsonRequest("http://localhost:3000/api/trades", "POST", {
-        symbol: "BTCUSDT",
-        market: "crypto",
+        symbol: "AAPL",
+        market: "us",
         direction: "short",
-        entryPrice: 90000,
-        stopLoss: 92000,
-        takeProfit: 84000,
+        entryPrice: 200,
+        stopLoss: 210,
+        takeProfit: 170,
         riskAmount: 100000,
       })
     );
@@ -183,7 +183,7 @@ describe("Alur Lengkap API Auth & Jurnal Trading", () => {
     const closeLossRes = await tradePatch(
       jsonRequest(`http://localhost:3000/api/trades/${plan2.trade.id}`, "PATCH", {
         status: "closed",
-        exitPrice: 92000,
+        exitPrice: 210,
       }),
       { params: Promise.resolve({ id: String(plan2.trade.id) }) }
     );
