@@ -37,8 +37,8 @@ export const verifyEmailSchema = z.object({
   token: z.string().trim().min(16, "Token verifikasi tidak valid."),
 });
 
-/** Schema validasi untuk jenis pasar trading. */
-export const tradeMarketSchema = z.enum(["stock", "crypto", "forex", "commodity"]);
+/** Schema validasi bursa saham yang didukung (`idx` = BEI Indonesia, `us` = Amerika). */
+export const tradeMarketSchema = z.enum(["idx", "us"]);
 
 /** Schema validasi untuk arah posisi trading. */
 export const tradeDirectionSchema = z.enum(["long", "short"]);
@@ -67,7 +67,7 @@ const optionalPositiveNumber = z
   });
 
 /**
- * Schema validasi untuk membuat rencana trading baru (`POST /api/trades`).
+ * Schema validasi untuk membuat rencana trading saham baru (`POST /api/trades`).
  * Validasi logika urutan harga (SL/Entry/TP) dilakukan oleh `validateTradeLevels`
  * di `src/lib/trade-math.ts`.
  */
@@ -76,9 +76,9 @@ export const createTradeSchema = z.object({
     .string()
     .trim()
     .toUpperCase()
-    .min(1, "Simbol / ticker wajib diisi (contoh: BBCA, BTCUSDT, XAUUSD).")
-    .max(20, "Simbol maksimal 20 karakter."),
-  market: tradeMarketSchema.optional().default("stock"),
+    .min(1, "Kode saham wajib diisi (contoh: BBCA, BBRI, AAPL).")
+    .max(20, "Kode saham maksimal 20 karakter."),
+  market: tradeMarketSchema.optional().default("idx"),
   direction: tradeDirectionSchema,
   supportLevel: optionalPositiveNumber,
   resistanceLevel: optionalPositiveNumber,
@@ -106,8 +106,8 @@ export const updateTradeSchema = z
       .string()
       .trim()
       .toUpperCase()
-      .min(1, "Simbol tidak boleh kosong.")
-      .max(20, "Simbol maksimal 20 karakter.")
+      .min(1, "Kode saham tidak boleh kosong.")
+      .max(20, "Kode saham maksimal 20 karakter.")
       .optional(),
     market: tradeMarketSchema.optional(),
     direction: tradeDirectionSchema.optional(),

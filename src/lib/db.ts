@@ -81,8 +81,8 @@ function initializeSchema(db: Database.Database): void {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
       symbol TEXT NOT NULL,
-      market TEXT NOT NULL DEFAULT 'stock'
-        CHECK (market IN ('stock', 'crypto', 'forex', 'commodity')),
+      market TEXT NOT NULL DEFAULT 'idx'
+        CHECK (market IN ('idx', 'us')),
       direction TEXT NOT NULL
         CHECK (direction IN ('long', 'short')),
       status TEXT NOT NULL DEFAULT 'planned'

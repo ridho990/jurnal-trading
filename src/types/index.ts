@@ -1,12 +1,13 @@
 /**
- * File definisi tipe TypeScript (shared types) untuk aplikasi Jurnal Trading.
+ * File definisi tipe TypeScript (shared types) untuk aplikasi Jurnal Trading Saham.
  *
- * Dengan menaruh seluruh kontrak tipe di satu file, backend (API Routes) dan
- * frontend (komponen React) memiliki struktur data yang konsisten dan aman.
+ * Fokus pasar aplikasi ini khusus **Saham**:
+ * - `idx` : Saham Indonesia (Bursa Efek Indonesia / BEI)
+ * - `us`  : Saham Amerika Serikat (NASDAQ / NYSE)
  */
 
-/** Jenis pasar / instrumen trading yang didukung. */
-export type TradeMarket = "stock" | "crypto" | "forex" | "commodity";
+/** Jenis bursa saham yang didukung. */
+export type TradeMarket = "idx" | "us";
 
 /** Arah posisi trading (`long` = beli naik, `short` = jual turun). */
 export type TradeDirection = "long" | "short";
@@ -125,7 +126,7 @@ export interface TradeItem {
   updatedAt: string;
 }
 
-/** Ringkasan performa trading per jenis pasar (`GROUP BY market`). */
+/** Ringkasan performa trading per bursa saham (`GROUP BY market`). */
 export interface MarketBreakdownItem {
   market: TradeMarket;
   totalClosed: number;
@@ -171,7 +172,7 @@ export interface TradeSummary {
   avgPlannedRR: number;
   /** Total profit dibagi total loss absolut (null jika belum ada loss). */
   profitFactor: number | null;
-  /** Rekapan hasil berdasarkan jenis pasar (saham/crypto/forex/komoditas). */
+  /** Rekapan hasil berdasarkan bursa saham (IDX / US). */
   marketBreakdown: MarketBreakdownItem[];
   /** Daftar kumulatif PnL untuk visualisasi perkembangan saldo/ekuitas. */
   equityCurve: EquityCurvePoint[];
