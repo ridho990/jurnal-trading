@@ -34,10 +34,8 @@ const VALID_OUTCOMES: ReadonlySet<string> = new Set<TradeOutcome>([
   "breakeven",
 ]);
 const VALID_MARKETS: ReadonlySet<string> = new Set<TradeMarket>([
-  "stock",
-  "crypto",
-  "forex",
-  "commodity",
+  "idx",
+  "us",
 ]);
 const VALID_DIRECTIONS: ReadonlySet<string> = new Set<TradeDirection>([
   "long",
