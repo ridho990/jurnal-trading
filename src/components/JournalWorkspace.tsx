@@ -1,20 +1,24 @@
 /**
- * Komponen utama ruang kerja Jurnal Trading (`JournalWorkspace`).
- *
- * Menghubungkan antarmuka Tailwind CSS dengan seluruh endpoint backend:
- * - GET    /api/trades                    (daftar rencana & jurnal + filter)
- * - POST   /api/trades                    (buat rencana trading baru)
- * - PATCH  /api/trades/[id]               (edit / eksekusi / catat hasil profit-minus / batal)
- * - DELETE /api/trades/[id]               (hapus rencana trading)
- * - GET    /api/trades/summary            (rekapan performa, Win Rate, PnL, kurva ekuitas)
- * - POST   /api/auth/resend-verification  (kirim ulang link verifikasi email)
- * - POST   /api/auth/logout               (keluar sesi JWT)
+ * Komponen utama ruang kerja Jurnal Trading (`JournalWorkspace`) dengan desain
+ * dashboard modern:
+ * - Sidebar kiri terstruktur (`Dashboard`, `Rencana & Jurnal`, `Chart Harga`, `Rekapan Performa`)
+ * - Top bar dengan breadcrumb, pencarian global, dan tombol Export CSV
+ * - 3 kartu KPI pastel (Total PnL, Win Rate, Rencana Aktif)
+ * - Grafik analitik kurva halus (`PerformanceAreaChart`) & breakdown pasar bergaris
+ * - Tabel rencana & eksekusi yang bersih dengan panel inline "Catat Hasil"
+ * - Integrasi **Chart Harga Gratis TradingView** (`IDX:BBCA`, `BINANCE:BTCUSDT`, dll.)
  */
 "use client";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { PerformanceAreaChart } from "@/components/PerformanceAreaChart";
+import { TradingViewChart } from "@/components/TradingViewChart";
+import {
+  POPULAR_CHART_PRESETS,
+  toTradingViewSymbol,
+} from "@/lib/symbol-mapper";
 import {
   calculateOutcomeAndPnl,
   calculateRiskReward,
@@ -35,6 +39,37 @@ interface JournalWorkspaceProps {
   initialUser: PublicUser;
 }
 
+/** Jenis menu halaman di dalam sidebar. */
+type ActiveSection = "dashboard" | "journal" | "chart" | "summary";
+
+/** Metadata judul & breadcrumb untuk tiap bagian dashboard. */
+const SECTION_META: Record<
+  ActiveSection,
+  { breadcrumb: string; title: string; subtitle: string }
+> = {
+  dashboard: {
+    breadcrumb: "Ringkasan",
+    title: "Ringkasan Trading",
+    subtitle: "Pantau performa, eksekusi rencana, dan pergerakan harga terkini.",
+  },
+  journal: {
+    breadcrumb: "Rencana & Jurnal",
+    title: "Rencana & Jurnal Trading",
+    subtitle: "Catat setup teknikal, kelola eksekusi, dan evaluasi hasil trade.",
+  },
+  chart: {
+    breadcrumb: "Chart Harga",
+    title: "Chart Harga Live (Gratis)",
+    subtitle:
+      "Analisis candlestick, indikator, dan area Support/Resistance via TradingView.",
+  },
+  summary: {
+    breadcrumb: "Rekapan Performa",
+    title: "Rekapan & Analitik Performa",
+    subtitle: "Statistik lengkap hasil trading yang sudah ditutup dari SQLite.",
+  },
+};
+
 /** Label bahasa Indonesia untuk tiap jenis pasar. */
 const MARKET_LABELS: Record<TradeMarket, string> = {
   stock: "Saham",
@@ -43,43 +78,51 @@ const MARKET_LABELS: Record<TradeMarket, string> = {
   commodity: "Komoditas",
 };
 
-/** Label & gaya badge untuk tiap status siklus hidup rencana trading. */
+/** Warna bar/dot indikator untuk masing-masing jenis pasar. */
+const MARKET_COLORS: Record<TradeMarket, string> = {
+  stock: "bg-teal-600",
+  crypto: "bg-indigo-600",
+  forex: "bg-sky-500",
+  commodity: "bg-amber-500",
+};
+
+/** Label & gaya badge untuk tiap status rencana trading. */
 const STATUS_META: Record<TradeStatus, { label: string; badgeClass: string }> = {
   planned: {
     label: "Rencana",
-    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+    badgeClass: "bg-amber-50 text-amber-700 border-amber-200/80",
   },
   executed: {
     label: "Berjalan",
-    badgeClass: "bg-sky-50 text-sky-800 border-sky-200",
+    badgeClass: "bg-sky-50 text-sky-700 border-sky-200/80",
   },
   closed: {
     label: "Selesai",
-    badgeClass: "bg-stone-100 text-stone-700 border-stone-200",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
   },
   cancelled: {
     label: "Batal",
-    badgeClass: "bg-stone-50 text-stone-500 border-stone-200",
+    badgeClass: "bg-slate-100 text-slate-500 border-slate-200",
   },
 };
 
-/** Label & gaya badge untuk hasil akhir posisi (`win`/`loss`/`breakeven`). */
+/** Label & gaya badge untuk hasil akhir (`win`/`loss`/`breakeven`). */
 const OUTCOME_META: Record<TradeOutcome, { label: string; badgeClass: string }> = {
   win: {
     label: "Profit",
-    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
   },
   loss: {
     label: "Minus",
-    badgeClass: "bg-rose-50 text-rose-700 border-rose-200",
+    badgeClass: "bg-rose-50 text-rose-700 border-rose-200/80",
   },
   breakeven: {
     label: "BEP",
-    badgeClass: "bg-stone-100 text-stone-700 border-stone-200",
+    badgeClass: "bg-slate-100 text-slate-600 border-slate-200",
   },
 };
 
-/** Ringkasan awal kosong sebelum API `/api/trades/summary` selesai dimuat. */
+/** Ringkasan awal kosong sebelum respons API `/api/trades/summary` tiba. */
 const EMPTY_SUMMARY: TradeSummary = {
   totalPlans: 0,
   plannedCount: 0,
@@ -101,19 +144,15 @@ const EMPTY_SUMMARY: TradeSummary = {
   equityCurve: [],
 };
 
-/**
- * Mengambil maksimal 2 huruf inisial nama user untuk avatar.
- */
+/** Mengambil maksimal 2 huruf inisial nama user untuk avatar. */
 function getUserInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "T";
+  if (parts.length === 0) return "JT";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-/**
- * Mengubah string angka dari input form menjadi `number | null`.
- */
+/** Mengubah string input angka menjadi `number | null`. */
 function parseOptionalNumber(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -121,9 +160,7 @@ function parseOptionalNumber(raw: string): number | null {
   return Number.isFinite(num) ? num : null;
 }
 
-/**
- * Memformat angka harga atau PnL agar rapi dan mudah dibaca trader.
- */
+/** Memformat angka harga/PnL dalam format lokal Indonesia. */
 function formatNumber(value: number | null, maxDecimals = 2): string {
   if (value === null || Number.isNaN(value)) return "—";
   return new Intl.NumberFormat("id-ID", {
@@ -131,13 +168,68 @@ function formatNumber(value: number | null, maxDecimals = 2): string {
   }).format(value);
 }
 
-/**
- * Memformat nominal PnL dengan tanda `+` untuk profit.
- */
+/** Memformat nominal PnL dengan tanda `+` untuk profit. */
 function formatSignedPnl(value: number | null): string {
   if (value === null || Number.isNaN(value)) return "—";
   const prefix = value > 0 ? "+" : "";
   return `${prefix}${formatNumber(value, 2)}`;
+}
+
+/** Mengonversi daftar trades menjadi file CSV lalu memicu unduhan di browser. */
+function downloadTradesCsv(trades: TradeItem[]): void {
+  const headers = [
+    "Symbol",
+    "Market",
+    "Direction",
+    "Status",
+    "Support",
+    "Resistance",
+    "Entry",
+    "StopLoss",
+    "TakeProfit",
+    "RR_Ratio",
+    "ExitPrice",
+    "Outcome",
+    "PnL_Amount",
+    "PnL_Percent",
+    "SetupNotes",
+    "ReviewNotes",
+  ];
+  const escapeCsv = (val: string | number | null) => {
+    const str = val === null ? "" : String(val);
+    return `"${str.replaceAll('"', '""')}"`;
+  };
+  const rows = trades.map((t) =>
+    [
+      t.symbol,
+      t.market,
+      t.direction,
+      t.status,
+      t.supportLevel,
+      t.resistanceLevel,
+      t.entryPrice,
+      t.stopLoss,
+      t.takeProfit,
+      t.riskRewardRatio,
+      t.exitPrice,
+      t.outcome,
+      t.pnlAmount,
+      t.pnlPercent,
+      t.setupNotes,
+      t.reviewNotes,
+    ]
+      .map(escapeCsv)
+      .join(",")
+  );
+  const blob = new Blob([[headers.join(","), ...rows].join("\n")], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `jurnal-trading-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 /**
@@ -148,7 +240,8 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
   const [user, setUser] = useState<PublicUser>(initialUser);
   const [trades, setTrades] = useState<TradeItem[]>([]);
   const [summary, setSummary] = useState<TradeSummary>(EMPTY_SUMMARY);
-  const [activeTab, setActiveTab] = useState<"journal" | "summary">("journal");
+  const [activeSection, setActiveSection] = useState<ActiveSection>("dashboard");
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   // State loading & notifikasi
   const [isLoading, setIsLoading] = useState(true);
@@ -165,8 +258,13 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
   const [marketFilter, setMarketFilter] = useState<"all" | TradeMarket>("all");
   const [searchQuery, setSearchQuery] = useState("");
 
-  // State form buat rencana trading baru
-  const [showPlanForm, setShowPlanForm] = useState(false);
+  // State chart TradingView gratis
+  const [chartInputSymbol, setChartInputSymbol] = useState("BBCA");
+  const [chartInputMarket, setChartInputMarket] = useState<TradeMarket>("stock");
+  const [activeTvSymbol, setActiveTvSymbol] = useState("IDX:BBCA");
+
+  // State modal/panel buat rencana trading baru
+  const [showPlanModal, setShowPlanModal] = useState(false);
   const [symbol, setSymbol] = useState("");
   const [market, setMarket] = useState<TradeMarket>("stock");
   const [direction, setDirection] = useState<TradeDirection>("long");
@@ -180,14 +278,14 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
   const [setupNotes, setSetupNotes] = useState("");
   const [isCreating, setIsCreating] = useState(false);
 
-  // State panel "Catat Hasil" (closing trade)
+  // State modal/panel "Catat Hasil" (closing trade)
   const [closingTradeId, setClosingTradeId] = useState<number | null>(null);
   const [exitPriceInput, setExitPriceInput] = useState("");
   const [manualPnlInput, setManualPnlInput] = useState("");
   const [reviewNotesInput, setReviewNotesInput] = useState("");
   const [isSavingClose, setIsSavingClose] = useState(false);
 
-  /** Live preview rasio Risk:Reward & validasi level saat user mengetik rencana. */
+  /** Live preview rasio Risk:Reward saat user mengisi harga rencana. */
   const livePlanPreview = useMemo(() => {
     const entry = parseOptionalNumber(entryPrice);
     const sl = parseOptionalNumber(stopLoss);
@@ -208,7 +306,6 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     };
   }, [direction, entryPrice, stopLoss, takeProfit]);
 
-  /** Live preview hasil profit/minus saat user mengisi form "Catat Hasil". */
   const closingTrade = useMemo(
     () => trades.find((item) => item.id === closingTradeId) ?? null,
     [closingTradeId, trades]
@@ -229,7 +326,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     });
   }, [closingTrade, exitPriceInput, manualPnlInput]);
 
-  /** Memuat ulang daftar trades dan rekapan summary secara paralel dari API. */
+  /** Memuat ulang daftar trades dan rekapan summary dari API secara paralel. */
   const refreshData = useCallback(async () => {
     setIsLoading(true);
     setErrorMessage(null);
@@ -277,7 +374,6 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     }
   }, [marketFilter, outcomeFilter, router, searchQuery, statusFilter]);
 
-  /** Sinkronkan profil terbaru dari `/api/auth/me` saat pertama kali dibuka. */
   useEffect(() => {
     async function syncProfile() {
       try {
@@ -296,12 +392,21 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     refreshData();
   }, [refreshData]);
 
-  /** Menampilkan pesan sukses singkat yang otomatis menghilang. */
   function showSuccess(text: string) {
     setSuccessMessage(text);
     window.setTimeout(() => {
       setSuccessMessage((curr) => (curr === text ? null : curr));
     }, 3500);
+  }
+
+  /** Membuka Chart Harga TradingView untuk simbol tertentu. */
+  function openSymbolInChart(rawSymbol: string, rawMarket: TradeMarket) {
+    const tvSymbol = toTradingViewSymbol(rawSymbol, rawMarket);
+    setChartInputSymbol(rawSymbol.toUpperCase());
+    setChartInputMarket(rawMarket);
+    setActiveTvSymbol(tvSymbol);
+    setActiveSection("chart");
+    setMobileNavOpen(false);
   }
 
   /** Meminta ulang link verifikasi email dari backend. */
@@ -328,7 +433,6 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     }
   }
 
-  /** Logout dari sesi JWT saat ini. */
   async function handleLogout() {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
@@ -338,7 +442,6 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     }
   }
 
-  /** Mengosongkan form rencana trading baru. */
   function resetPlanForm() {
     setSymbol("");
     setMarket("stock");
@@ -353,11 +456,9 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     setSetupNotes("");
   }
 
-  /** Mengirim rencana trading baru ke `POST /api/trades`. */
   async function handleCreatePlan(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
-
     if (livePlanPreview.error) {
       setErrorMessage(livePlanPreview.error);
       return;
@@ -389,7 +490,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
       }
 
       resetPlanForm();
-      setShowPlanForm(false);
+      setShowPlanModal(false);
       showSuccess("Rencana trading berhasil disimpan.");
       await refreshData();
     } catch {
@@ -399,7 +500,6 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     }
   }
 
-  /** Memperbarui status trade secara cepat (`executed` atau `cancelled`). */
   async function handleQuickStatus(tradeId: number, status: TradeStatus) {
     setErrorMessage(null);
     try {
@@ -415,7 +515,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
       }
       showSuccess(
         status === "executed"
-          ? "Rencana ditandai sudah dieksekusi (berjalan)."
+          ? "Rencana ditandai sedang berjalan."
           : "Rencana dibatalkan."
       );
       await refreshData();
@@ -424,7 +524,6 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     }
   }
 
-  /** Membuka panel inline "Catat Hasil" untuk satu trade. */
   function openClosePanel(trade: TradeItem) {
     setClosingTradeId(trade.id);
     setExitPriceInput(
@@ -434,7 +533,6 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     setReviewNotesInput(trade.reviewNotes);
   }
 
-  /** Menyimpan hasil penutupan posisi (profit/minus/BEP + evaluasi). */
   async function handleSaveClose(
     event: React.FormEvent<HTMLFormElement>,
     tradeId: number
@@ -476,7 +574,6 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     }
   }
 
-  /** Menghapus satu data trading dari SQLite. */
   async function handleDeleteTrade(tradeId: number) {
     setErrorMessage(null);
     try {
@@ -493,570 +590,264 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
     }
   }
 
-  // Hitung nilai maksimum absolut untuk skala tinggi bar kurva ekuitas.
-  const maxAbsCumulativePnl = useMemo(() => {
-    const vals = summary.equityCurve.map((p) => Math.abs(p.cumulativePnl));
-    return Math.max(...vals, 1);
-  }, [summary.equityCurve]);
+  /** Segmen garis vertikal untuk kartu "Performa Pasar" bergaya modern. */
+  const marketSegments = useMemo(() => {
+    const total = summary.closedCount;
+    const totalBars = 36;
+    if (total === 0 || summary.marketBreakdown.length === 0) {
+      return Array.from({ length: totalBars }, () => "bg-slate-200");
+    }
+    const colors: string[] = [];
+    for (const item of summary.marketBreakdown) {
+      const count = Math.max(
+        1,
+        Math.round((item.totalClosed / total) * totalBars)
+      );
+      for (let i = 0; i < count && colors.length < totalBars; i++) {
+        colors.push(MARKET_COLORS[item.market]);
+      }
+    }
+    while (colors.length < totalBars) {
+      colors.push("bg-teal-600");
+    }
+    return colors;
+  }, [summary.closedCount, summary.marketBreakdown]);
 
-  return (
-    <div className="min-h-screen bg-stone-50">
-      {/* Header navigasi */}
-      <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-sm">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M3 3v18h18" />
-                <path d="M7 15l4-4 3 3 6-6" />
-              </svg>
-            </span>
-            <span className="text-base font-bold tracking-tight text-stone-900">
-              Jurnal Trading
-            </span>
+  const currentMeta = SECTION_META[activeSection];
+
+  /** Item navigasi utama sidebar kiri. */
+  const navItems: Array<{
+    id: ActiveSection;
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: "dashboard",
+      label: "Dashboard",
+      icon: (
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+      ),
+    },
+    {
+      id: "journal",
+      label: "Rencana & Jurnal",
+      icon: (
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+          <rect x="9" y="3" width="6" height="4" rx="1" />
+          <path d="M9 12h6M9 16h4" />
+        </svg>
+      ),
+    },
+    {
+      id: "chart",
+      label: "Chart Harga",
+      icon: (
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3 3v18h18" />
+          <path d="M7 15l4-4 3 3 6-6" />
+        </svg>
+      ),
+    },
+    {
+      id: "summary",
+      label: "Rekapan Performa",
+      icon: (
+        <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M18 20V10M12 20V4M6 20v-6" />
+        </svg>
+      ),
+    },
+  ];
+
+  /** Merender isi tabel Rencana & Eksekusi (dipakai di Dashboard dan tab Jurnal). */
+  function renderTradesTable() {
+    return (
+      <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Daftar Rencana & Eksekusi
+            </h2>
+            <p className="text-xs text-slate-500">
+              Klik simbol untuk langsung membuka chart harga live TradingView.
+            </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="hidden items-center gap-2.5 sm:flex">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-200 text-xs font-semibold text-stone-700">
-                {getUserInitials(user.name)}
-              </span>
-              <div className="text-right leading-tight">
-                <p className="text-sm font-medium text-stone-900">{user.name}</p>
-                <p className="text-xs">
-                  {user.emailVerified ? (
-                    <span className="text-emerald-700">Email terverifikasi</span>
-                  ) : (
-                    <span className="text-amber-700">Belum verifikasi</span>
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <button
-              id="logout-btn"
-              type="button"
-              onClick={handleLogout}
-              className="cursor-pointer rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-100"
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as "all" | TradeStatus)}
+              aria-label="Filter status"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none"
             >
-              Keluar
+              <option value="all">Semua Status</option>
+              <option value="planned">Rencana</option>
+              <option value="executed">Berjalan</option>
+              <option value="closed">Selesai</option>
+              <option value="cancelled">Batal</option>
+            </select>
+            <select
+              value={outcomeFilter}
+              onChange={(e) =>
+                setOutcomeFilter(e.target.value as "all" | TradeOutcome)
+              }
+              aria-label="Filter hasil"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none"
+            >
+              <option value="all">Semua Hasil</option>
+              <option value="win">Profit</option>
+              <option value="loss">Minus</option>
+              <option value="breakeven">BEP</option>
+            </select>
+            <select
+              value={marketFilter}
+              onChange={(e) => setMarketFilter(e.target.value as "all" | TradeMarket)}
+              aria-label="Filter pasar"
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none"
+            >
+              <option value="all">Semua Pasar</option>
+              <option value="stock">Saham</option>
+              <option value="crypto">Crypto</option>
+              <option value="forex">Forex</option>
+              <option value="commodity">Komoditas</option>
+            </select>
+            <button
+              type="button"
+              disabled={!user.emailVerified}
+              onClick={() => setShowPlanModal(true)}
+              className="cursor-pointer rounded-xl bg-teal-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:opacity-50"
+            >
+              + Rencana Baru
             </button>
           </div>
         </div>
-      </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-7 sm:px-6">
-        {/* Banner peringatan email belum diverifikasi */}
-        {!user.emailVerified ? (
-          <section
-            role="status"
-            className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950"
-          >
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-              <div>
-                <h2 className="text-sm font-semibold">
-                  Email kamu belum diverifikasi ({user.email})
-                </h2>
-                <p className="mt-1 text-sm text-amber-900/80">
-                  Verifikasi email dulu supaya bisa membuat, mengeksekusi, dan
-                  menutup rencana trading (backend menolak dengan HTTP 403).
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={isResending}
-                onClick={handleResendVerification}
-                className="shrink-0 cursor-pointer rounded-xl bg-amber-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-amber-700 disabled:opacity-60"
-              >
-                {isResending ? "Membuat..." : "Kirim Ulang Link"}
-              </button>
-            </div>
-            {devVerifyUrl ? (
-              <div className="mt-3 rounded-xl border border-amber-200 bg-white p-3 text-sm">
-                <span className="text-stone-600">Preview dev: </span>
-                <Link
-                  href={devVerifyUrl}
-                  className="font-semibold text-emerald-700 hover:underline"
-                >
-                  Klik untuk verifikasi email sekarang
-                </Link>
-              </div>
-            ) : null}
-          </section>
-        ) : null}
-
-        {/* Notifikasi */}
-        {errorMessage ? (
-          <div
-            role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
-          >
-            {errorMessage}
+        {isLoading ? (
+          <div className="p-10 text-center text-sm text-slate-400">
+            Memuat data dari SQLite...
           </div>
-        ) : null}
-        {successMessage ? (
-          <div
-            role="status"
-            className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
-          >
-            {successMessage}
-          </div>
-        ) : null}
-
-        {/* Bar KPI ringkas yang selalu terlihat */}
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-medium text-stone-500">Win Rate</p>
-            <p className="mt-1 font-mono text-xl font-bold text-stone-900">
-              {summary.winRate}%
+        ) : trades.length === 0 ? (
+          <div className="p-10 text-center">
+            <p className="text-sm font-semibold text-slate-700">
+              Belum ada rencana trading.
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Klik tombol <strong>+ Rencana Baru</strong> untuk mulai mencatat setup.
             </p>
           </div>
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-medium text-stone-500">Total PnL</p>
-            <p
-              className={`mt-1 font-mono text-xl font-bold ${
-                summary.totalPnl > 0
-                  ? "text-emerald-600"
-                  : summary.totalPnl < 0
-                    ? "text-rose-600"
-                    : "text-stone-900"
-              }`}
-            >
-              {formatSignedPnl(summary.totalPnl)}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-medium text-stone-500">Profit Factor</p>
-            <p className="mt-1 font-mono text-xl font-bold text-stone-900">
-              {summary.profitFactor !== null ? summary.profitFactor : "—"}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-medium text-stone-500">R:R Rata-rata</p>
-            <p className="mt-1 font-mono text-xl font-bold text-stone-900">
-              1:{summary.avgPlannedRR}
-            </p>
-          </div>
-          <div className="col-span-2 rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:col-span-1">
-            <p className="text-xs font-medium text-stone-500">Aktif / Selesai</p>
-            <p className="mt-1 font-mono text-xl font-bold text-stone-900">
-              {summary.plannedCount + summary.executedCount} / {summary.closedCount}
-            </p>
-          </div>
-        </section>
-
-        {/* Tab navigasi utama + tombol buat rencana */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-xl border border-stone-200 bg-white p-1 shadow-sm">
-            <button
-              type="button"
-              onClick={() => setActiveTab("journal")}
-              className={`cursor-pointer rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${
-                activeTab === "journal"
-                  ? "bg-stone-900 text-white"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
-            >
-              Rencana & Jurnal
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("summary")}
-              className={`cursor-pointer rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${
-                activeTab === "summary"
-                  ? "bg-stone-900 text-white"
-                  : "text-stone-600 hover:text-stone-900"
-              }`}
-            >
-              Rekapan Performa
-            </button>
-          </div>
-
-          <button
-            id="toggle-plan-form-btn"
-            type="button"
-            disabled={!user.emailVerified}
-            onClick={() => {
-              setActiveTab("journal");
-              setShowPlanForm((prev) => !prev);
-            }}
-            className="cursor-pointer rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {showPlanForm ? "Tutup Form" : "+ Buat Rencana Trading"}
-          </button>
-        </div>
-
-        {/* ================================================================= */}
-        {/* TAB 1: RENCANA & JURNAL                                           */}
-        {/* ================================================================= */}
-        {activeTab === "journal" ? (
-          <div className="space-y-5">
-            {/* Form buat rencana trading */}
-            {showPlanForm ? (
-              <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
-                <h1 className="text-lg font-bold text-stone-900">
-                  Rencana Trading Baru
-                </h1>
-                <p className="mt-1 text-sm text-stone-500">
-                  Tentukan area Support, Resistance, Entry, Stop Loss, dan Take
-                  Profit. Rasio R:R dihitung otomatis.
-                </p>
-
-                <form onSubmit={handleCreatePlan} className="mt-5 space-y-4">
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-stone-600">
-                        Simbol / Ticker *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={symbol}
-                        onChange={(e) => setSymbol(e.target.value)}
-                        placeholder="BTCUSDT / BBCA / XAUUSD"
-                        className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm uppercase focus:border-emerald-600 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-stone-600">
-                        Pasar
-                      </label>
-                      <select
-                        value={market}
-                        onChange={(e) => setMarket(e.target.value as TradeMarket)}
-                        className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-                      >
-                        <option value="stock">Saham</option>
-                        <option value="crypto">Crypto</option>
-                        <option value="forex">Forex</option>
-                        <option value="commodity">Komoditas</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-stone-600">
-                        Arah Posisi
-                      </label>
-                      <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-stone-300 p-1">
-                        <button
-                          type="button"
-                          onClick={() => setDirection("long")}
-                          className={`cursor-pointer rounded-lg py-1.5 text-xs font-semibold transition-colors ${
-                            direction === "long"
-                              ? "bg-emerald-600 text-white"
-                              : "text-stone-600 hover:bg-stone-100"
-                          }`}
-                        >
-                          LONG (Buy)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDirection("short")}
-                          className={`cursor-pointer rounded-lg py-1.5 text-xs font-semibold transition-colors ${
-                            direction === "short"
-                              ? "bg-rose-600 text-white"
-                              : "text-stone-600 hover:bg-stone-100"
-                          }`}
-                        >
-                          SHORT (Sell)
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Level Support / Resistance */}
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-stone-600">
-                        Area Support (opsional)
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={supportLevel}
-                        onChange={(e) => setSupportLevel(e.target.value)}
-                        placeholder="Misal: 9200"
-                        className="w-full rounded-xl border border-stone-300 px-3.5 py-2 font-mono text-sm focus:border-emerald-600 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-stone-600">
-                        Area Resistance (opsional)
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={resistanceLevel}
-                        onChange={(e) => setResistanceLevel(e.target.value)}
-                        placeholder="Misal: 10500"
-                        className="w-full rounded-xl border border-stone-300 px-3.5 py-2 font-mono text-sm focus:border-emerald-600 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Entry, Stop Loss, Take Profit */}
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-stone-600">
-                        Harga Entry *
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        required
-                        value={entryPrice}
-                        onChange={(e) => setEntryPrice(e.target.value)}
-                        placeholder="9500"
-                        className="w-full rounded-xl border border-stone-300 px-3.5 py-2 font-mono text-sm focus:border-emerald-600 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-rose-700">
-                        Stop Loss (SL) *
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        required
-                        value={stopLoss}
-                        onChange={(e) => setStopLoss(e.target.value)}
-                        placeholder={direction === "long" ? "9200" : "9800"}
-                        className="w-full rounded-xl border border-rose-200 px-3.5 py-2 font-mono text-sm focus:border-rose-500 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-emerald-700">
-                        Take Profit (TP) *
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        required
-                        value={takeProfit}
-                        onChange={(e) => setTakeProfit(e.target.value)}
-                        placeholder={direction === "long" ? "10400" : "8800"}
-                        className="w-full rounded-xl border border-emerald-200 px-3.5 py-2 font-mono text-sm focus:border-emerald-600 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Live Preview Risk:Reward */}
-                  {livePlanPreview.error ? (
-                    <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-700">
-                      {livePlanPreview.error}
-                    </div>
-                  ) : livePlanPreview.ratio !== null ? (
-                    <div className="flex flex-wrap items-center gap-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900">
-                      <span>
-                        Rasio R:R:{" "}
-                        <strong className="font-mono text-sm">
-                          1 : {livePlanPreview.ratio}
-                        </strong>
-                      </span>
-                      <span>
-                        Risiko/unit:{" "}
-                        <strong className="font-mono">
-                          {formatNumber(livePlanPreview.riskPerUnit, 4)}
-                        </strong>
-                      </span>
-                      <span>
-                        Target/unit:{" "}
-                        <strong className="font-mono">
-                          {formatNumber(livePlanPreview.rewardPerUnit, 4)}
-                        </strong>
-                      </span>
-                    </div>
-                  ) : null}
-
-                  {/* Nominal risiko & ukuran posisi opsional */}
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-stone-600">
-                        Nominal Risiko / 1R (opsional)
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={riskAmount}
-                        onChange={(e) => setRiskAmount(e.target.value)}
-                        placeholder="Misal: 100000 atau 50"
-                        className="w-full rounded-xl border border-stone-300 px-3.5 py-2 font-mono text-sm focus:border-emerald-600 focus:outline-none"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-stone-600">
-                        Ukuran Posisi / Qty (opsional)
-                      </label>
-                      <input
-                        type="number"
-                        step="any"
-                        value={positionSize}
-                        onChange={(e) => setPositionSize(e.target.value)}
-                        placeholder="Misal: 100 lembar / 0.5 coin"
-                        className="w-full rounded-xl border border-stone-300 px-3.5 py-2 font-mono text-sm focus:border-emerald-600 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-stone-600">
-                      Alasan Entry / Catatan Setup
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={setupNotes}
-                      onChange={(e) => setSetupNotes(e.target.value)}
-                      placeholder="Contoh: Breakout resistance dengan volume tinggi, retest area support..."
-                      className="w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm focus:border-emerald-600 focus:outline-none"
-                    />
-                  </div>
-
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        resetPlanForm();
-                        setShowPlanForm(false);
-                      }}
-                      className="cursor-pointer rounded-xl border border-stone-200 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-100"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isCreating || Boolean(livePlanPreview.error)}
-                      className="cursor-pointer rounded-xl bg-emerald-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
-                    >
-                      {isCreating ? "Menyimpan..." : "Simpan Rencana"}
-                    </button>
-                  </div>
-                </form>
-              </section>
-            ) : null}
-
-            {/* Bar filter */}
-            <div className="grid gap-2.5 sm:grid-cols-4">
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari simbol atau catatan..."
-                className="rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm shadow-sm focus:border-emerald-600 focus:outline-none"
-              />
-              <select
-                value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as "all" | TradeStatus)
-                }
-                aria-label="Filter status"
-                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-600 focus:outline-none"
-              >
-                <option value="all">Semua Status</option>
-                <option value="planned">Rencana</option>
-                <option value="executed">Berjalan</option>
-                <option value="closed">Selesai</option>
-                <option value="cancelled">Batal</option>
-              </select>
-              <select
-                value={outcomeFilter}
-                onChange={(e) =>
-                  setOutcomeFilter(e.target.value as "all" | TradeOutcome)
-                }
-                aria-label="Filter hasil"
-                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-600 focus:outline-none"
-              >
-                <option value="all">Semua Hasil</option>
-                <option value="win">Profit (Win)</option>
-                <option value="loss">Minus (Loss)</option>
-                <option value="breakeven">BEP</option>
-              </select>
-              <select
-                value={marketFilter}
-                onChange={(e) =>
-                  setMarketFilter(e.target.value as "all" | TradeMarket)
-                }
-                aria-label="Filter pasar"
-                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm shadow-sm focus:border-emerald-600 focus:outline-none"
-              >
-                <option value="all">Semua Pasar</option>
-                <option value="stock">Saham</option>
-                <option value="crypto">Crypto</option>
-                <option value="forex">Forex</option>
-                <option value="commodity">Komoditas</option>
-              </select>
-            </div>
-
-            {/* Daftar kartu trade */}
-            {isLoading ? (
-              <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-sm text-stone-500">
-                Memuat jurnal trading dari SQLite...
-              </div>
-            ) : trades.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-stone-300 bg-white p-10 text-center">
-                <p className="text-sm font-semibold text-stone-800">
-                  Belum ada rencana trading.
-                </p>
-                <p className="mt-1 text-sm text-stone-500">
-                  Klik <strong>+ Buat Rencana Trading</strong> untuk mencatat
-                  setup pertamamu lengkap dengan Support, Resistance, dan R:R.
-                </p>
-              </div>
-            ) : (
-              <ul className="space-y-3.5">
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[780px] text-left text-sm">
+              <thead className="bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-5 py-3">Simbol</th>
+                  <th className="px-3 py-3">Arah</th>
+                  <th className="px-3 py-3">S / R</th>
+                  <th className="px-3 py-3">Entry / SL / TP</th>
+                  <th className="px-3 py-3">R:R</th>
+                  <th className="px-3 py-3">PnL</th>
+                  <th className="px-3 py-3">Status</th>
+                  <th className="px-5 py-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
                 {trades.map((trade) => {
                   const statusMeta = STATUS_META[trade.status];
                   const outcomeMeta = trade.outcome
                     ? OUTCOME_META[trade.outcome]
                     : null;
-                  const isClosing = closingTradeId === trade.id;
 
                   return (
-                    <li
+                    <tr
                       key={trade.id}
-                      className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm"
+                      className="transition-colors hover:bg-slate-50/70"
                     >
-                      {/* Baris atas: simbol, badge, tombol aksi */}
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-base font-bold text-stone-900">
+                      <td className="px-5 py-3.5">
+                        <button
+                          type="button"
+                          onClick={() => openSymbolInChart(trade.symbol, trade.market)}
+                          className="cursor-pointer text-left group"
+                          title="Lihat chart TradingView"
+                        >
+                          <p className="font-mono text-sm font-bold text-slate-900 group-hover:text-teal-700">
                             {trade.symbol}
-                          </span>
-                          <span className="rounded-full border border-stone-200 bg-stone-50 px-2 py-0.5 text-xs font-medium text-stone-600">
-                            {MARKET_LABELS[trade.market]}
-                          </span>
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${
-                              trade.direction === "long"
-                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                : "border-rose-200 bg-rose-50 text-rose-700"
-                            }`}
-                          >
-                            {trade.direction === "long" ? "LONG" : "SHORT"}
-                          </span>
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusMeta.badgeClass}`}
-                          >
-                            {statusMeta.label}
-                          </span>
-                          {outcomeMeta ? (
-                            <span
-                              className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${outcomeMeta.badgeClass}`}
-                            >
-                              {outcomeMeta.label}
-                            </span>
-                          ) : null}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {MARKET_LABELS[trade.market]} · Lihat chart
+                          </p>
+                        </button>
+                      </td>
+                      <td className="px-3 py-3.5">
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                            trade.direction === "long"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-rose-200 bg-rose-50 text-rose-700"
+                          }`}
+                        >
+                          {trade.direction === "long" ? "LONG" : "SHORT"}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3.5 font-mono text-xs text-slate-600">
+                        <div>S: {formatNumber(trade.supportLevel, 2)}</div>
+                        <div>R: {formatNumber(trade.resistanceLevel, 2)}</div>
+                      </td>
+                      <td className="px-3 py-3.5 font-mono text-xs">
+                        <div className="font-semibold text-slate-900">
+                          {formatNumber(trade.entryPrice, 2)}
                         </div>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="text-[11px]">
+                          <span className="text-rose-600">
+                            {formatNumber(trade.stopLoss, 2)}
+                          </span>
+                          <span className="mx-1 text-slate-300">/</span>
+                          <span className="text-emerald-600">
+                            {formatNumber(trade.takeProfit, 2)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3.5 font-mono text-xs font-bold text-slate-800">
+                        1:{trade.riskRewardRatio}
+                      </td>
+                      <td className="px-3 py-3.5 font-mono text-xs font-semibold">
+                        {trade.status === "closed" ? (
+                          <div>
+                            <span
+                              className={
+                                trade.outcome === "win"
+                                  ? "text-emerald-600"
+                                  : trade.outcome === "loss"
+                                    ? "text-rose-600"
+                                    : "text-slate-600"
+                              }
+                            >
+                              {formatSignedPnl(trade.pnlAmount)}
+                            </span>
+                            {outcomeMeta ? (
+                              <span className="ml-1.5 text-[10px] font-medium text-slate-400">
+                                ({outcomeMeta.label})
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-3.5">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusMeta.badgeClass}`}
+                        >
+                          {statusMeta.label}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        <div className="inline-flex items-center gap-1.5">
                           {trade.status === "planned" ? (
                             <button
                               type="button"
@@ -1064,7 +855,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                               onClick={() =>
                                 handleQuickStatus(trade.id, "executed")
                               }
-                              className="cursor-pointer rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-40"
+                              className="cursor-pointer rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 disabled:opacity-40"
                             >
                               Eksekusi
                             </button>
@@ -1073,364 +864,973 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                             <button
                               type="button"
                               disabled={!user.emailVerified}
-                              onClick={() =>
-                                isClosing
-                                  ? setClosingTradeId(null)
-                                  : openClosePanel(trade)
-                              }
-                              className="cursor-pointer rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40"
+                              onClick={() => openClosePanel(trade)}
+                              className="cursor-pointer rounded-lg border border-teal-200 bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-700 hover:bg-teal-100 disabled:opacity-40"
                             >
-                              {trade.status === "closed"
-                                ? "Edit Hasil"
-                                : "Catat Hasil"}
-                            </button>
-                          ) : null}
-                          {trade.status === "planned" ? (
-                            <button
-                              type="button"
-                              disabled={!user.emailVerified}
-                              onClick={() =>
-                                handleQuickStatus(trade.id, "cancelled")
-                              }
-                              className="cursor-pointer rounded-lg px-2 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100 disabled:opacity-40"
-                            >
-                              Batal
+                              {trade.status === "closed" ? "Edit" : "Hasil"}
                             </button>
                           ) : null}
                           <button
                             type="button"
                             disabled={!user.emailVerified}
                             onClick={() => handleDeleteTrade(trade.id)}
-                            className="cursor-pointer rounded-lg px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-40"
+                            className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-40"
                           >
                             Hapus
                           </button>
                         </div>
-                      </div>
-
-                      {/* Grid level teknikal */}
-                      <div className="mt-4 grid grid-cols-3 gap-3 rounded-xl bg-stone-50 p-3 text-xs sm:grid-cols-6">
-                        <div>
-                          <p className="text-stone-500">Support</p>
-                          <p className="mt-0.5 font-mono font-semibold text-stone-800">
-                            {formatNumber(trade.supportLevel, 4)}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-stone-500">Resistance</p>
-                          <p className="mt-0.5 font-mono font-semibold text-stone-800">
-                            {formatNumber(trade.resistanceLevel, 4)}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-stone-500">Entry</p>
-                          <p className="mt-0.5 font-mono font-semibold text-stone-900">
-                            {formatNumber(trade.entryPrice, 4)}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-rose-600">Stop Loss</p>
-                          <p className="mt-0.5 font-mono font-semibold text-rose-700">
-                            {formatNumber(trade.stopLoss, 4)}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-emerald-700">Take Profit</p>
-                          <p className="mt-0.5 font-mono font-semibold text-emerald-700">
-                            {formatNumber(trade.takeProfit, 4)}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-stone-500">R:R</p>
-                          <p className="mt-0.5 font-mono font-bold text-stone-900">
-                            1:{trade.riskRewardRatio}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Catatan setup */}
-                      {trade.setupNotes ? (
-                        <p className="mt-3 text-sm text-stone-600">
-                          <span className="font-medium text-stone-800">Setup: </span>
-                          {trade.setupNotes}
-                        </p>
-                      ) : null}
-
-                      {/* Ringkasan hasil bila sudah closed */}
-                      {trade.status === "closed" ? (
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-sm">
-                          <div className="flex flex-wrap items-center gap-4">
-                            <span>
-                              Exit:{" "}
-                              <strong className="font-mono">
-                                {formatNumber(trade.exitPrice, 4)}
-                              </strong>
-                            </span>
-                            <span
-                              className={`font-mono font-bold ${
-                                trade.outcome === "win"
-                                  ? "text-emerald-600"
-                                  : trade.outcome === "loss"
-                                    ? "text-rose-600"
-                                    : "text-stone-700"
-                              }`}
-                            >
-                              PnL: {formatSignedPnl(trade.pnlAmount)} (
-                              {trade.pnlPercent !== null
-                                ? `${trade.pnlPercent > 0 ? "+" : ""}${trade.pnlPercent}%`
-                                : "—"}
-                              )
-                            </span>
-                          </div>
-                          {trade.reviewNotes ? (
-                            <p className="text-xs text-stone-500">
-                              Evaluasi: {trade.reviewNotes}
-                            </p>
-                          ) : null}
-                        </div>
-                      ) : null}
-
-                      {/* Panel inline "Catat Hasil" */}
-                      {isClosing ? (
-                        <form
-                          onSubmit={(e) => handleSaveClose(e, trade.id)}
-                          className="mt-4 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4"
-                        >
-                          <p className="text-xs font-semibold text-stone-800">
-                            Catat Hasil Eksekusi ({trade.symbol})
-                          </p>
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <div>
-                              <label className="mb-1 block text-xs font-medium text-stone-600">
-                                Harga Keluar (Exit) *
-                              </label>
-                              <input
-                                type="number"
-                                step="any"
-                                required
-                                value={exitPriceInput}
-                                onChange={(e) => setExitPriceInput(e.target.value)}
-                                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-mono text-sm focus:border-emerald-600 focus:outline-none"
-                              />
-                            </div>
-                            <div>
-                              <label className="mb-1 block text-xs font-medium text-stone-600">
-                                PnL Bersih Manual (opsional, setelah fee)
-                              </label>
-                              <input
-                                type="number"
-                                step="any"
-                                value={manualPnlInput}
-                                onChange={(e) => setManualPnlInput(e.target.value)}
-                                placeholder="Kosongkan untuk hitung otomatis"
-                                className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 font-mono text-sm focus:border-emerald-600 focus:outline-none"
-                              />
-                            </div>
-                          </div>
-
-                          {liveClosePreview ? (
-                            <p className="text-xs text-stone-700">
-                              Preview hasil:{" "}
-                              <strong
-                                className={
-                                  liveClosePreview.outcome === "win"
-                                    ? "text-emerald-700"
-                                    : liveClosePreview.outcome === "loss"
-                                      ? "text-rose-700"
-                                      : "text-stone-700"
-                                }
-                              >
-                                {OUTCOME_META[liveClosePreview.outcome].label} (
-                                {liveClosePreview.pnlPercent > 0 ? "+" : ""}
-                                {liveClosePreview.pnlPercent}%)
-                              </strong>
-                              {liveClosePreview.pnlAmount !== null
-                                ? ` · PnL: ${formatSignedPnl(liveClosePreview.pnlAmount)}`
-                                : ""}
-                              {liveClosePreview.rMultiple !== null
-                                ? ` · ${liveClosePreview.rMultiple > 0 ? "+" : ""}${liveClosePreview.rMultiple}R`
-                                : ""}
-                            </p>
-                          ) : null}
-
-                          <textarea
-                            rows={2}
-                            value={reviewNotesInput}
-                            onChange={(e) => setReviewNotesInput(e.target.value)}
-                            placeholder="Evaluasi: apakah disiplin sesuai rencana? Apa pelajaran untuk trade berikutnya?"
-                            className="w-full rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm focus:border-emerald-600 focus:outline-none"
-                          />
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setClosingTradeId(null)}
-                              className="cursor-pointer rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
-                            >
-                              Batal
-                            </button>
-                            <button
-                              type="submit"
-                              disabled={isSavingClose}
-                              className="cursor-pointer rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-                            >
-                              {isSavingClose ? "Menyimpan..." : "Simpan Hasil"}
-                            </button>
-                          </div>
-                        </form>
-                      ) : null}
-                    </li>
+                      </td>
+                    </tr>
                   );
                 })}
-              </ul>
-            )}
+              </tbody>
+            </table>
           </div>
-        ) : (
-          /* ================================================================= */
-          /* TAB 2: REKAPAN PERFORMA                                           */
-          /* ================================================================= */
-          <div className="space-y-5">
-            {/* Statistik detail Win / Loss / Eksekusi */}
-            <section className="grid gap-4 sm:grid-cols-4">
-              <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-                <p className="text-xs text-stone-500">Profit (Win)</p>
-                <p className="mt-1 font-mono text-2xl font-bold text-emerald-600">
-                  {summary.winCount}
-                </p>
-                <p className="mt-1 text-xs text-stone-500">
-                  Rata-rata: {formatSignedPnl(summary.avgProfit)}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-                <p className="text-xs text-stone-500">Minus (Loss)</p>
-                <p className="mt-1 font-mono text-2xl font-bold text-rose-600">
-                  {summary.lossCount}
-                </p>
-                <p className="mt-1 text-xs text-stone-500">
-                  Rata-rata: {formatSignedPnl(summary.avgLoss)}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-                <p className="text-xs text-stone-500">Trade Terbaik</p>
-                <p className="mt-1 font-mono text-2xl font-bold text-emerald-600">
-                  {formatSignedPnl(summary.bestTrade)}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-                <p className="text-xs text-stone-500">Trade Terburuk</p>
-                <p className="mt-1 font-mono text-2xl font-bold text-rose-600">
-                  {formatSignedPnl(summary.worstTrade)}
-                </p>
-              </div>
-            </section>
+        )}
+      </section>
+    );
+  }
 
-            {/* Kurva ekuitas kumulatif sederhana */}
-            <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-              <h2 className="text-base font-bold text-stone-900">
-                Kurva Ekuitas (PnL Kumulatif)
-              </h2>
-              <p className="mt-0.5 text-xs text-stone-500">
-                Perkembangan total PnL dari rencana trading yang sudah ditutup.
-              </p>
+  return (
+    <div className="flex min-h-screen bg-[#f6f9f9]">
+      {/* Backdrop sidebar khusus mobile */}
+      {mobileNavOpen ? (
+        <div
+          className="fixed inset-0 z-20 bg-slate-900/30 lg:hidden"
+          onClick={() => setMobileNavOpen(false)}
+        />
+      ) : null}
 
-              {summary.equityCurve.length === 0 ? (
-                <p className="mt-6 text-center text-sm text-stone-500">
-                  Belum ada posisi yang ditutup untuk membentuk grafik ekuitas.
-                </p>
-              ) : (
-                <div className="mt-5 flex h-44 items-end gap-2 overflow-x-auto pb-2">
-                  {summary.equityCurve.map((point) => {
-                    const heightPct = Math.max(
-                      12,
-                      Math.round(
-                        (Math.abs(point.cumulativePnl) / maxAbsCumulativePnl) * 100
-                      )
-                    );
-                    const isPositive = point.cumulativePnl >= 0;
+      {/* ================================================================= */}
+      {/* SIDEBAR KIRI MODERN                                               */}
+      {/* ================================================================= */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-30 flex w-64 flex-col border-r border-slate-200/80 bg-white transition-transform lg:static lg:translate-x-0 ${
+          mobileNavOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        {/* Brand */}
+        <div className="flex h-16 items-center gap-2.5 border-b border-slate-100 px-5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-teal-600 to-sky-600 text-white shadow-sm">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 3v18h18" />
+              <path d="M7 15l4-4 3 3 6-6" />
+            </svg>
+          </span>
+          <span className="text-base font-bold tracking-tight text-slate-900">
+            Jurnal Trading
+          </span>
+        </div>
 
-                    return (
-                      <div
-                        key={point.tradeId}
-                        className="flex min-w-14 flex-1 flex-col items-center gap-1.5"
+        {/* Menu navigasi */}
+        <nav className="flex-1 space-y-6 px-3 py-5">
+          <div>
+            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Menu Utama
+            </p>
+            <ul className="mt-2 space-y-1">
+              {navItems.map((item) => {
+                const isActive = activeSection === item.id;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveSection(item.id);
+                        setMobileNavOpen(false);
+                      }}
+                      className={`flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors ${
+                        isActive
+                          ? "bg-[#eef2fb] font-semibold text-slate-900"
+                          : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                      }`}
+                    >
+                      <span
+                        className={isActive ? "text-teal-700" : "text-slate-400"}
                       >
-                        <span className="font-mono text-[11px] font-medium text-stone-600">
-                          {formatSignedPnl(point.cumulativePnl)}
-                        </span>
-                        <div className="flex h-28 w-full items-end justify-center">
-                          <div
-                            title={`${point.symbol}: ${formatSignedPnl(point.pnlAmount)}`}
-                            style={{ height: `${heightPct}%` }}
-                            className={`w-full max-w-10 rounded-t-lg transition-all ${
-                              isPositive ? "bg-emerald-500" : "bg-rose-500"
-                            }`}
-                          />
-                        </div>
-                        <span className="font-mono text-[11px] text-stone-500">
-                          {point.symbol}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+                        {item.icon}
+                      </span>
+                      {item.label}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+
+          <div>
+            <p className="px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              Akun & Data
+            </p>
+            <div className="mt-2 rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs">
+              <p className="font-semibold text-slate-700">Status Email</p>
+              <p
+                className={`mt-0.5 ${
+                  user.emailVerified ? "text-emerald-700" : "text-amber-700"
+                }`}
+              >
+                {user.emailVerified ? "Sudah terverifikasi" : "Belum diverifikasi"}
+              </p>
+              {!user.emailVerified ? (
+                <button
+                  type="button"
+                  disabled={isResending}
+                  onClick={handleResendVerification}
+                  className="mt-2 w-full cursor-pointer rounded-lg bg-amber-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+                >
+                  {isResending ? "Membuat..." : "Kirim Ulang Link"}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </nav>
+
+        {/* Profil user di bagian bawah sidebar */}
+        <div className="border-t border-slate-100 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-800 to-teal-700 text-xs font-bold text-white">
+                {getUserInitials(user.name)}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-slate-900">
+                  {user.name}
+                </p>
+                <p className="truncate text-xs text-slate-400">{user.email}</p>
+              </div>
+            </div>
+            <button
+              id="logout-btn"
+              type="button"
+              onClick={handleLogout}
+              title="Keluar"
+              className="cursor-pointer rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-rose-600"
+            >
+              <svg
+                className="h-4 w-4"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* ================================================================= */}
+      {/* KONTEN UTAMA                                                      */}
+      {/* ================================================================= */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top bar */}
+        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-4 backdrop-blur sm:px-7">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Buka menu"
+              className="cursor-pointer rounded-lg border border-slate-200 p-2 text-slate-600 lg:hidden"
+            >
+              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M3 12h18M3 6h18M3 18h18" />
+              </svg>
+            </button>
+            <div className="flex items-center gap-2 text-xs text-slate-400">
+              <span>Dashboard</span>
+              <span>›</span>
+              <span className="font-semibold text-slate-800">
+                {currentMeta.breadcrumb}
+              </span>
+            </div>
+          </div>
+
+          {/* Search bar tengah */}
+          <div className="hidden max-w-sm flex-1 md:block">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari simbol atau catatan setup..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-teal-600 focus:bg-white focus:outline-none"
+            />
+          </div>
+
+          {/* Aksi kanan */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => downloadTradesCsv(trades)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-teal-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-700"
+            >
+              <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              Export CSV
+            </button>
+          </div>
+        </header>
+
+        {/* Isi halaman */}
+        <main className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-7">
+          {/* Banner preview link verifikasi email jika belum verified */}
+          {!user.emailVerified ? (
+            <section className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 sm:flex-row sm:items-center">
+              <div>
+                <p className="font-semibold">
+                  Email belum diverifikasi ({user.email})
+                </p>
+                <p className="text-xs text-amber-800/80">
+                  Verifikasi email diperlukan agar backend mengizinkan tambah/edit/hapus rencana (HTTP 403).
+                </p>
+              </div>
+              {devVerifyUrl ? (
+                <Link
+                  href={devVerifyUrl}
+                  className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                >
+                  Verifikasi Sekarang
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isResending}
+                  onClick={handleResendVerification}
+                  className="shrink-0 cursor-pointer rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+                >
+                  {isResending ? "Membuat..." : "Kirim Ulang Link"}
+                </button>
               )}
             </section>
+          ) : null}
 
-            {/* Breakdown per pasar */}
-            <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-              <h2 className="text-base font-bold text-stone-900">
-                Rekapan per Jenis Pasar
-              </h2>
-              {summary.marketBreakdown.length === 0 ? (
-                <p className="mt-4 text-sm text-stone-500">
-                  Belum ada data breakdown pasar.
-                </p>
-              ) : (
-                <div className="mt-4 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="border-b border-stone-200 text-xs text-stone-500">
-                      <tr>
-                        <th className="py-2 pr-4 font-medium">Pasar</th>
-                        <th className="py-2 pr-4 font-medium">Ditutup</th>
-                        <th className="py-2 pr-4 font-medium">Profit</th>
-                        <th className="py-2 pr-4 font-medium">Minus</th>
-                        <th className="py-2 font-medium text-right">Total PnL</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-stone-100">
-                      {summary.marketBreakdown.map((item) => (
-                        <tr key={item.market}>
-                          <td className="py-2.5 pr-4 font-medium text-stone-900">
-                            {MARKET_LABELS[item.market]}
-                          </td>
-                          <td className="py-2.5 pr-4 font-mono text-stone-700">
-                            {item.totalClosed}
-                          </td>
-                          <td className="py-2.5 pr-4 font-mono text-emerald-700">
-                            {item.winCount}
-                          </td>
-                          <td className="py-2.5 pr-4 font-mono text-rose-700">
-                            {item.lossCount}
-                          </td>
-                          <td
-                            className={`py-2.5 text-right font-mono font-semibold ${
+          {errorMessage ? (
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+              {errorMessage}
+            </div>
+          ) : null}
+          {successMessage ? (
+            <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+              {successMessage}
+            </div>
+          ) : null}
+
+          {/* Header section */}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+                {currentMeta.title}
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">{currentMeta.subtitle}</p>
+            </div>
+            <button
+              type="button"
+              disabled={!user.emailVerified}
+              onClick={() => setShowPlanModal(true)}
+              className="cursor-pointer rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-700 disabled:opacity-50"
+            >
+              + Buat Rencana
+            </button>
+          </div>
+
+          {/* =============================================================== */}
+          {/* VIEW 1: DASHBOARD UTAMA                                         */}
+          {/* =============================================================== */}
+          {activeSection === "dashboard" ? (
+            <div className="space-y-6">
+              {/* 3 Kartu KPI Pastel Bergaya Referensi */}
+              <section className="grid gap-4 md:grid-cols-3">
+                <div className="relative overflow-hidden rounded-2xl border border-indigo-100 bg-[#edf2fb] p-5">
+                  <div className="flex items-start justify-between">
+                    <p className="text-sm font-medium text-slate-700">Total PnL</p>
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-sm">
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <line x1="12" y1="1" x2="12" y2="23" />
+                        <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                      </svg>
+                    </span>
+                  </div>
+                  <p
+                    className={`mt-4 font-mono text-3xl font-bold tracking-tight ${
+                      summary.totalPnl < 0 ? "text-rose-600" : "text-slate-900"
+                    }`}
+                  >
+                    {formatSignedPnl(summary.totalPnl)}
+                  </p>
+                  <p className="mt-2 text-xs font-medium text-teal-700">
+                    Profit Factor:{" "}
+                    {summary.profitFactor !== null ? summary.profitFactor : "—"} ·{" "}
+                    {summary.closedCount} trade ditutup
+                  </p>
+                </div>
+
+                <div className="relative overflow-hidden rounded-2xl border border-teal-100 bg-[#e2f3ef] p-5">
+                  <div className="flex items-start justify-between">
+                    <p className="text-sm font-medium text-slate-700">Win Rate</p>
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-teal-600 shadow-sm">
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                        <polyline points="22 4 12 14.01 9 11.01" />
+                      </svg>
+                    </span>
+                  </div>
+                  <p className="mt-4 font-mono text-3xl font-bold tracking-tight text-slate-900">
+                    {summary.winRate}%
+                  </p>
+                  <p className="mt-2 text-xs font-medium text-teal-700">
+                    {summary.winCount} Profit · {summary.lossCount} Minus ·{" "}
+                    {summary.breakevenCount} BEP
+                  </p>
+                </div>
+
+                <div className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-[#eceff8] p-5">
+                  <div className="flex items-start justify-between">
+                    <p className="text-sm font-medium text-slate-700">
+                      Rencana Aktif
+                    </p>
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-indigo-700 shadow-sm">
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                        <path d="M3 3v18h18" />
+                        <path d="M7 15l4-4 3 3 6-6" />
+                      </svg>
+                    </span>
+                  </div>
+                  <p className="mt-4 font-mono text-3xl font-bold tracking-tight text-slate-900">
+                    {summary.plannedCount + summary.executedCount}
+                  </p>
+                  <p className="mt-2 text-xs font-medium text-indigo-700">
+                    R:R Rata-rata 1:{summary.avgPlannedRR} · Total{" "}
+                    {summary.totalPlans} rencana
+                  </p>
+                </div>
+              </section>
+
+              {/* Baris Analitik 2 Kolom */}
+              <section className="grid gap-5 lg:grid-cols-3">
+                {/* Kiri: Kurva performa halus */}
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm lg:col-span-2">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">
+                        Analitik Performa
+                      </h2>
+                      <div className="mt-1 flex items-center gap-4 text-xs text-slate-500">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-teal-600" />
+                          PnL Kumulatif
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full bg-indigo-600" />
+                          PnL per Trade
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("chart")}
+                      className="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      Buka Chart Harga →
+                    </button>
+                  </div>
+
+                  <PerformanceAreaChart points={summary.equityCurve} />
+                </div>
+
+                {/* Kanan: Breakdown per pasar bergaya striped bar */}
+                <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-base font-bold text-slate-900">
+                      Performa Pasar
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveSection("summary")}
+                      className="cursor-pointer rounded-lg bg-teal-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-teal-700"
+                    >
+                      Detail
+                    </button>
+                  </div>
+
+                  <div className="mt-4 flex items-baseline gap-2">
+                    <span className="font-mono text-2xl font-bold text-slate-900">
+                      {summary.closedCount}
+                    </span>
+                    <span className="text-xs font-medium text-teal-600">
+                      trade selesai
+                    </span>
+                  </div>
+
+                  {/* Segmented vertical stripe bar seperti pada referensi */}
+                  <div className="mt-3 flex h-7 items-center gap-[2px] overflow-hidden rounded-lg">
+                    {marketSegments.map((colorClass, index) => (
+                      <span
+                        key={index}
+                        className={`h-full flex-1 rounded-[2px] ${colorClass}`}
+                      />
+                    ))}
+                  </div>
+
+                  <ul className="mt-5 divide-y divide-slate-100">
+                    {summary.marketBreakdown.length === 0 ? (
+                      <li className="py-3 text-xs text-slate-400">
+                        Belum ada data pasar yang ditutup.
+                      </li>
+                    ) : (
+                      summary.marketBreakdown.map((item) => (
+                        <li
+                          key={item.market}
+                          className="flex items-center justify-between py-2.5 text-sm"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <span
+                              className={`h-2.5 w-2.5 rounded-sm ${MARKET_COLORS[item.market]}`}
+                            />
+                            <div>
+                              <p className="text-xs font-semibold text-slate-800">
+                                {MARKET_LABELS[item.market]}
+                              </p>
+                              <p className="text-[11px] text-slate-400">
+                                {item.totalClosed} trade ({item.winCount}W /{" "}
+                                {item.lossCount}L)
+                              </p>
+                            </div>
+                          </div>
+                          <span
+                            className={`font-mono text-xs font-bold ${
                               item.totalPnl > 0
                                 ? "text-emerald-600"
                                 : item.totalPnl < 0
                                   ? "text-rose-600"
-                                  : "text-stone-700"
+                                  : "text-slate-600"
                             }`}
                           >
                             {formatSignedPnl(item.totalPnl)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </span>
+                        </li>
+                      ))
+                    )}
+                  </ul>
                 </div>
-              )}
-            </section>
-          </div>
-        )}
-      </main>
+              </section>
+
+              {/* Tabel rencana & eksekusi */}
+              {renderTradesTable()}
+            </div>
+          ) : null}
+
+          {/* =============================================================== */}
+          {/* VIEW 2: RENCANA & JURNAL                                        */}
+          {/* =============================================================== */}
+          {activeSection === "journal" ? renderTradesTable() : null}
+
+          {/* =============================================================== */}
+          {/* VIEW 3: CHART HARGA LIVE GRATIS (TRADINGVIEW)                   */}
+          {/* =============================================================== */}
+          {activeSection === "chart" ? (
+            <div className="space-y-4">
+              <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setActiveTvSymbol(
+                        toTradingViewSymbol(chartInputSymbol, chartInputMarket)
+                      );
+                    }}
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={chartInputSymbol}
+                      onChange={(e) => setChartInputSymbol(e.target.value)}
+                      placeholder="Contoh: BBCA, BTCUSDT, NASDAQ:AAPL"
+                      className="w-52 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 font-mono text-sm uppercase focus:border-teal-600 focus:bg-white focus:outline-none"
+                    />
+                    <select
+                      value={chartInputMarket}
+                      onChange={(e) =>
+                        setChartInputMarket(e.target.value as TradeMarket)
+                      }
+                      aria-label="Pilih pasar chart"
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 focus:border-teal-600 focus:outline-none"
+                    >
+                      <option value="stock">Saham (IDX)</option>
+                      <option value="crypto">Crypto (Binance)</option>
+                      <option value="forex">Forex (FX)</option>
+                      <option value="commodity">Komoditas (OANDA)</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="cursor-pointer rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-700"
+                    >
+                      Muat Chart
+                    </button>
+                  </form>
+
+                  <button
+                    type="button"
+                    disabled={!user.emailVerified}
+                    onClick={() => {
+                      setSymbol(chartInputSymbol.toUpperCase());
+                      setMarket(chartInputMarket);
+                      setShowPlanModal(true);
+                    }}
+                    className="cursor-pointer rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-50"
+                  >
+                    + Buat Rencana untuk {chartInputSymbol.toUpperCase() || "Simbol"}
+                  </button>
+                </div>
+
+                {/* Preset instrumen populer */}
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-slate-400">Populer:</span>
+                  {POPULAR_CHART_PRESETS.map((preset) => {
+                    const isSelected =
+                      activeTvSymbol === preset.tradingViewSymbol;
+                    return (
+                      <button
+                        key={preset.tradingViewSymbol}
+                        type="button"
+                        onClick={() => {
+                          setChartInputSymbol(preset.symbol);
+                          setChartInputMarket(preset.market);
+                          setActiveTvSymbol(preset.tradingViewSymbol);
+                        }}
+                        className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          isSelected
+                            ? "border-teal-600 bg-teal-600 text-white"
+                            : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <TradingViewChart tradingViewSymbol={activeTvSymbol} height={540} />
+            </div>
+          ) : null}
+
+          {/* =============================================================== */}
+          {/* VIEW 4: REKAPAN PERFORMA DETAIL                                 */}
+          {/* =============================================================== */}
+          {activeSection === "summary" ? (
+            <div className="space-y-5">
+              <section className="grid gap-4 sm:grid-cols-4">
+                <div className="rounded-2xl border border-emerald-100 bg-[#e2f3ef] p-5">
+                  <p className="text-xs font-medium text-slate-600">Profit (Win)</p>
+                  <p className="mt-2 font-mono text-2xl font-bold text-emerald-700">
+                    {summary.winCount}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Rata-rata: {formatSignedPnl(summary.avgProfit)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-rose-100 bg-rose-50/70 p-5">
+                  <p className="text-xs font-medium text-slate-600">Minus (Loss)</p>
+                  <p className="mt-2 font-mono text-2xl font-bold text-rose-600">
+                    {summary.lossCount}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Rata-rata: {formatSignedPnl(summary.avgLoss)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-indigo-100 bg-[#edf2fb] p-5">
+                  <p className="text-xs font-medium text-slate-600">Trade Terbaik</p>
+                  <p className="mt-2 font-mono text-2xl font-bold text-emerald-700">
+                    {formatSignedPnl(summary.bestTrade)}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200/80 bg-[#eceff8] p-5">
+                  <p className="text-xs font-medium text-slate-600">Trade Terburuk</p>
+                  <p className="mt-2 font-mono text-2xl font-bold text-rose-600">
+                    {formatSignedPnl(summary.worstTrade)}
+                  </p>
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+                <h2 className="mb-3 text-base font-bold text-slate-900">
+                  Kurva Ekuitas Kumulatif
+                </h2>
+                <PerformanceAreaChart points={summary.equityCurve} />
+              </section>
+            </div>
+          ) : null}
+        </main>
+      </div>
+
+      {/* ================================================================= */}
+      {/* MODAL BUAT RENCANA TRADING BARU                                   */}
+      {/* ================================================================= */}
+      {showPlanModal ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
+          <section className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">
+                  Rencana Trading Baru
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Support, Resistance, Entry, SL, TP — rasio R:R dihitung otomatis.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPlanModal(false)}
+                className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleCreatePlan} className="mt-5 space-y-4">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Simbol *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={symbol}
+                    onChange={(e) => setSymbol(e.target.value)}
+                    placeholder="BBCA / BTCUSDT"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Pasar
+                  </label>
+                  <select
+                    value={market}
+                    onChange={(e) => setMarket(e.target.value as TradeMarket)}
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
+                  >
+                    <option value="stock">Saham</option>
+                    <option value="crypto">Crypto</option>
+                    <option value="forex">Forex</option>
+                    <option value="commodity">Komoditas</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Arah
+                  </label>
+                  <div className="grid grid-cols-2 gap-1 rounded-xl border border-slate-300 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setDirection("long")}
+                      className={`cursor-pointer rounded-lg py-1 text-xs font-semibold ${
+                        direction === "long"
+                          ? "bg-teal-600 text-white"
+                          : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      LONG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDirection("short")}
+                      className={`cursor-pointer rounded-lg py-1 text-xs font-semibold ${
+                        direction === "short"
+                          ? "bg-rose-600 text-white"
+                          : "text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      SHORT
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Support (opsional)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={supportLevel}
+                    onChange={(e) => setSupportLevel(e.target.value)}
+                    placeholder="9200"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Resistance (opsional)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={resistanceLevel}
+                    onChange={(e) => setResistanceLevel(e.target.value)}
+                    placeholder="10500"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Entry *
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    value={entryPrice}
+                    onChange={(e) => setEntryPrice(e.target.value)}
+                    placeholder="9500"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-rose-600">
+                    Stop Loss *
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    value={stopLoss}
+                    onChange={(e) => setStopLoss(e.target.value)}
+                    placeholder={direction === "long" ? "9200" : "9800"}
+                    className="w-full rounded-xl border border-rose-200 px-3 py-2 font-mono text-sm focus:border-rose-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-emerald-700">
+                    Take Profit *
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    required
+                    value={takeProfit}
+                    onChange={(e) => setTakeProfit(e.target.value)}
+                    placeholder={direction === "long" ? "10400" : "8800"}
+                    className="w-full rounded-xl border border-emerald-200 px-3 py-2 font-mono text-sm focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {livePlanPreview.error ? (
+                <p className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-medium text-rose-700">
+                  {livePlanPreview.error}
+                </p>
+              ) : livePlanPreview.ratio !== null ? (
+                <div className="flex flex-wrap gap-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-xs text-teal-900">
+                  <span>
+                    R:R:{" "}
+                    <strong className="font-mono">
+                      1 : {livePlanPreview.ratio}
+                    </strong>
+                  </span>
+                  <span>
+                    Risiko/unit:{" "}
+                    <strong className="font-mono">
+                      {formatNumber(livePlanPreview.riskPerUnit, 4)}
+                    </strong>
+                  </span>
+                  <span>
+                    Target/unit:{" "}
+                    <strong className="font-mono">
+                      {formatNumber(livePlanPreview.rewardPerUnit, 4)}
+                    </strong>
+                  </span>
+                </div>
+              ) : null}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Nominal Risiko / 1R (opsional)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={riskAmount}
+                    onChange={(e) => setRiskAmount(e.target.value)}
+                    placeholder="100000"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Ukuran Posisi / Qty (opsional)
+                  </label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={positionSize}
+                    onChange={(e) => setPositionSize(e.target.value)}
+                    placeholder="100"
+                    className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Catatan Setup
+                </label>
+                <textarea
+                  rows={2}
+                  value={setupNotes}
+                  onChange={(e) => setSetupNotes(e.target.value)}
+                  placeholder="Alasan teknikal masuk posisi..."
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPlanModal(false)}
+                  className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreating || Boolean(livePlanPreview.error)}
+                  className="cursor-pointer rounded-xl bg-teal-600 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-50"
+                >
+                  {isCreating ? "Menyimpan..." : "Simpan Rencana"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      ) : null}
+
+      {/* ================================================================= */}
+      {/* MODAL CATAT HASIL EKSEKUSI                                        */}
+      {/* ================================================================= */}
+      {closingTrade ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-[2px]">
+          <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+            <h2 className="text-lg font-bold text-slate-900">
+              Catat Hasil — {closingTrade.symbol}
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Entry {formatNumber(closingTrade.entryPrice, 4)} · SL{" "}
+              {formatNumber(closingTrade.stopLoss, 4)} · TP{" "}
+              {formatNumber(closingTrade.takeProfit, 4)}
+            </p>
+
+            <form
+              onSubmit={(e) => handleSaveClose(e, closingTrade.id)}
+              className="mt-4 space-y-3.5"
+            >
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Harga Keluar (Exit) *
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  required
+                  value={exitPriceInput}
+                  onChange={(e) => setExitPriceInput(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  PnL Bersih Manual (opsional, setelah fee)
+                </label>
+                <input
+                  type="number"
+                  step="any"
+                  value={manualPnlInput}
+                  onChange={(e) => setManualPnlInput(e.target.value)}
+                  placeholder="Kosongkan untuk hitung otomatis"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+
+              {liveClosePreview ? (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs text-slate-700">
+                  Hasil:{" "}
+                  <strong
+                    className={
+                      liveClosePreview.outcome === "win"
+                        ? "text-emerald-700"
+                        : liveClosePreview.outcome === "loss"
+                          ? "text-rose-600"
+                          : "text-slate-700"
+                    }
+                  >
+                    {OUTCOME_META[liveClosePreview.outcome].label} (
+                    {liveClosePreview.pnlPercent > 0 ? "+" : ""}
+                    {liveClosePreview.pnlPercent}%)
+                  </strong>
+                  {liveClosePreview.pnlAmount !== null
+                    ? ` · ${formatSignedPnl(liveClosePreview.pnlAmount)}`
+                    : ""}
+                </div>
+              ) : null}
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-600">
+                  Catatan Evaluasi
+                </label>
+                <textarea
+                  rows={2}
+                  value={reviewNotesInput}
+                  onChange={(e) => setReviewNotesInput(e.target.value)}
+                  placeholder="Pelajaran dari eksekusi ini..."
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setClosingTradeId(null)}
+                  className="cursor-pointer rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingClose}
+                  className="cursor-pointer rounded-xl bg-teal-600 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-700 disabled:opacity-60"
+                >
+                  {isSavingClose ? "Menyimpan..." : "Simpan Hasil"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,9 +1,6 @@
 /**
  * Stylesheet global aplikasi menggunakan Tailwind CSS v4.
- *
- * Directive `@import "tailwindcss";` memuat seluruh utility class Tailwind.
- * Blok `@theme inline` menghubungkan font dari `next/font/google` ke utility
- * `font-sans` dan `font-mono`.
+ * Palet modern terinspirasi desain dashboard bersih (slate lembut + aksen teal).
  */
 @import "tailwindcss";
 
@@ -13,8 +10,8 @@
 }
 
 body {
-  background-color: #fafaf9;
-  color: #1c1917;
+  background-color: #f6f9f9;
+  color: #0f172a;
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
