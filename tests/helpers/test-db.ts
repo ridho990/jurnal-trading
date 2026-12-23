@@ -10,12 +10,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type Database from "better-sqlite3";
+import type { DatabaseSync } from "node:sqlite";
 import { getDb } from "@/lib/db";
 
 /** Referensi ke object singleton internal yang dipakai `src/lib/db.ts`. */
 const globalForDb = globalThis as unknown as {
-  __jurnalTradingSqliteDb?: Database.Database;
+  __jurnalTradingSqliteDb?: DatabaseSync;
 };
 
 /** Menyimpan path database sementara yang sedang dipakai test aktif. */
@@ -44,7 +44,7 @@ export function cleanupTestDatabase(): void {
  *
  * @returns Instance koneksi database SQLite sementara yang siap dipakai.
  */
-export function setupTestDatabase(): Database.Database {
+export function setupTestDatabase(): DatabaseSync {
   cleanupTestDatabase();
 
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "jurnal-trading-test-"));

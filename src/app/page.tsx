@@ -132,7 +132,7 @@ export default async function HomePage() {
       </section>
 
       <footer className="border-t border-stone-200 pt-6 text-center text-xs text-stone-500">
-        Dibuat dengan Next.js App Router · Tailwind CSS · SQLite (better-sqlite3) · JWT
+        Dibuat dengan Next.js App Router · Tailwind CSS · SQLite (node:sqlite) · JWT
       </footer>
     </main>
   );

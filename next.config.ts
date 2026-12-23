@@ -1,15 +1,12 @@
 /**
  * File konfigurasi Next.js.
  *
- * `serverExternalPackages` memberi tahu Next.js agar tidak mem-bundle
- * modul native C++ seperti `better-sqlite3`, melainkan memuatnya langsung
- * dari Node.js saat server berjalan.
+ * Proyek ini memakai modul bawaan Node.js (`node:sqlite`), sehingga tidak perlu
+ * paket native C++ seperti `better-sqlite3`.
  */
 import type { NextConfig } from "next";
 
 /** Objek konfigurasi utama Next.js. */
-const nextConfig: NextConfig = {
-  serverExternalPackages: ["better-sqlite3"],
-};
+const nextConfig: NextConfig = {};
 
 export default nextConfig;

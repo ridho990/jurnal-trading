@@ -1,14 +1,15 @@
 /**
- * File koneksi dan inisialisasi database SQLite menggunakan SQL mentah.
+ * File koneksi dan inisialisasi database SQLite menggunakan modul bawaan
+ * Node.js (`node:sqlite` / `DatabaseSync`) dengan SQL mentah.
  *
- * Semua koneksi database sengaja dipusatkan di satu file ini supaya:
- * 1. Saat belajar, kamu bisa melihat struktur tabel SQL asli dengan jelas.
- * 2. Saat nanti mau deploy ke cloud (misalnya Turso / PostgreSQL),
- *    kamu hanya perlu menyesuaikan bagian koneksi di file ini.
+ * Keunggulan menggunakan `node:sqlite`:
+ * - Tidak perlu install `better-sqlite3`, Python, atau C++ Build Tools (zero compile!)
+ * - Jalan mulus di Windows, macOS, dan Linux (Node.js 22 LTS & Node.js 25+)
+ * - 100% SQL mentah sehingga ideal untuk belajar backend
  */
-import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 /**
  * Menyimpan instance database di object `globalThis` selama mode development.
@@ -16,7 +17,7 @@ import path from "node:path";
  * ini, setiap reload bisa membuka koneksi SQLite baru secara berlebihan.
  */
 const globalForDb = globalThis as unknown as {
-  __jurnalTradingSqliteDb?: Database.Database;
+  __jurnalTradingSqliteDb?: DatabaseSync;
 };
 
 /**
@@ -38,14 +39,14 @@ function resolveDatabasePath(): string {
  * Membuat tabel-tabel utama jika belum ada (idempotent).
  * Aman dipanggil berkali-kali karena memakai `CREATE TABLE IF NOT EXISTS`.
  *
- * @param db Instance koneksi `better-sqlite3` yang aktif.
+ * @param db Instance koneksi `DatabaseSync` yang aktif.
  */
-function initializeSchema(db: Database.Database): void {
+function initializeSchema(db: DatabaseSync): void {
   // Mengaktifkan pengecekan Foreign Key di SQLite (secara default mati di SQLite!).
-  db.pragma("foreign_keys = ON");
+  db.exec("PRAGMA foreign_keys = ON;");
 
   // WAL (Write-Ahead Logging) meningkatkan performa baca & tulis bersamaan.
-  db.pragma("journal_mode = WAL");
+  db.exec("PRAGMA journal_mode = WAL;");
 
   // Menjalankan SQL mentah untuk membuat 3 tabel + index pendukung.
   db.exec(`
@@ -76,7 +77,7 @@ function initializeSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_verification_tokens_user_id
       ON email_verification_tokens(user_id);
 
-    -- Tabel 3: Menyimpan rencana & hasil jurnal trading milik masing-masing user.
+    -- Tabel 3: Menyimpan rencana & hasil jurnal trading saham milik masing-masing user.
     CREATE TABLE IF NOT EXISTS trades (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
@@ -123,13 +124,33 @@ function initializeSchema(db: Database.Database): void {
 }
 
 /**
+ * Menjalankan sekumpulan query SQL secara atomik di dalam transaksi
+ * (`BEGIN` ... `COMMIT`, otomatis `ROLLBACK` jika terjadi error).
+ *
+ * @param db Instance koneksi `DatabaseSync`.
+ * @param work Fungsi sinkron berisi query-query SQL yang harus sukses bersamaan.
+ * @returns Nilai kembalian dari fungsi `work`.
+ */
+export function runInTransaction<T>(db: DatabaseSync, work: () => T): T {
+  db.exec("BEGIN");
+  try {
+    const result = work();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+/**
  * Mengambil instance database SQLite yang sudah siap pakai.
  * Jika koneksi belum pernah dibuat, fungsi ini akan membuat folder `./data`,
  * membuka file database, dan menjalankan `initializeSchema`.
  *
- * @returns Instance `Database.Database` dari `better-sqlite3`.
+ * @returns Instance `DatabaseSync` dari modul bawaan `node:sqlite`.
  */
-export function getDb(): Database.Database {
+export function getDb(): DatabaseSync {
   if (globalForDb.__jurnalTradingSqliteDb) {
     return globalForDb.__jurnalTradingSqliteDb;
   }
@@ -142,7 +163,7 @@ export function getDb(): Database.Database {
     fs.mkdirSync(dbDir, { recursive: true });
   }
 
-  const db = new Database(dbPath);
+  const db = new DatabaseSync(dbPath);
   initializeSchema(db);
 
   // Simpan instance ke globalThis agar dipakai ulang oleh request berikutnya.

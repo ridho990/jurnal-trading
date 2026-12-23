@@ -8,7 +8,7 @@
  */
 import crypto from "node:crypto";
 import type { DbVerificationToken } from "@/types";
-import { getDb } from "./db";
+import { getDb, runInTransaction } from "./db";
 
 /** Lama masa berlaku link verifikasi email: 24 jam (dalam milidetik). */
 const TOKEN_TTL_MS = 1000 * 60 * 60 * 24;
@@ -75,7 +75,7 @@ export function createEmailVerificationToken(
   const expiresAt = new Date(Date.now() + TOKEN_TTL_MS).toISOString();
 
   // Gunakan transaksi agar pembatalan token lama & pembuatan token baru bersifat atomik.
-  const rotateToken = db.transaction(() => {
+  runInTransaction(db, () => {
     db.prepare(
       `UPDATE email_verification_tokens
        SET used_at = datetime('now')
@@ -87,8 +87,6 @@ export function createEmailVerificationToken(
        VALUES (?, ?, ?)`
     ).run(userId, tokenHash, expiresAt);
   });
-
-  rotateToken();
 
   const baseUrl = resolveAppBaseUrl(requestOrigin);
   const verificationUrl = `${baseUrl}/verify-email?token=${encodeURIComponent(rawToken)}`;
@@ -138,22 +136,20 @@ export function consumeEmailVerificationToken(rawToken: string): VerifyEmailResu
   }
 
   // Transaksi memastikan kedua UPDATE sukses bersamaan (atau rollback semua jika error).
-  const markVerified = db.transaction((tokenId: number, userId: number) => {
+  runInTransaction(db, () => {
     db.prepare(
       `UPDATE email_verification_tokens
        SET used_at = datetime('now')
        WHERE id = ?`
-    ).run(tokenId);
+    ).run(tokenRow.id);
 
     db.prepare(
       `UPDATE users
        SET email_verified = 1,
            email_verified_at = datetime('now')
        WHERE id = ?`
-    ).run(userId);
+    ).run(tokenRow.user_id);
   });
-
-  markVerified(tokenRow.id, tokenRow.user_id);
 
   return { ok: true, userId: tokenRow.user_id };
 }
