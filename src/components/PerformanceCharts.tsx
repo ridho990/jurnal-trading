@@ -19,6 +19,7 @@ import {
   Cell,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -55,7 +56,8 @@ interface EquityBarChartProps {
 
 /**
  * Grafik batang vertikal membulat untuk membandingkan nominal PnL antar trade.
- * Trade dengan profit terbesar otomatis disorot dengan warna cyan terang.
+ * Trade dengan profit terbesar otomatis disorot dengan warna cyan terang,
+ * sementara trade minus mengarah ke bawah garis 0 berwarna rose.
  */
 export function EquityBarChart({ points, isDark = true }: EquityBarChartProps) {
   const bestIndex = useMemo(() => {
@@ -77,7 +79,6 @@ export function EquityBarChart({ points, isDark = true }: EquityBarChartProps) {
 
   const data = points.map((p, idx) => ({
     label: p.symbol,
-    value: Math.abs(p.pnlAmount) || 0,
     rawPnl: p.pnlAmount,
     isWin: p.pnlAmount >= 0,
     isBest: idx === bestIndex && p.pnlAmount > 0,
@@ -86,7 +87,7 @@ export function EquityBarChart({ points, isDark = true }: EquityBarChartProps) {
   return (
     <div className="h-56 w-full min-w-0">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 14, right: 8, left: -14, bottom: 2 }}>
+        <BarChart data={data} margin={{ top: 14, right: 12, left: 0, bottom: 2 }}>
           <CartesianGrid
             stroke={isDark ? "rgba(255,255,255,0.05)" : "rgba(15,23,42,0.07)"}
             vertical={false}
@@ -95,6 +96,7 @@ export function EquityBarChart({ points, isDark = true }: EquityBarChartProps) {
             dataKey="label"
             axisLine={false}
             tickLine={false}
+            interval={0}
             tick={{ fill: "#64748b", fontSize: 11 }}
           />
           <YAxis
@@ -102,7 +104,11 @@ export function EquityBarChart({ points, isDark = true }: EquityBarChartProps) {
             tickLine={false}
             tick={{ fill: "#64748b", fontSize: 11 }}
             tickFormatter={formatCompactAxis}
-            width={54}
+            width={56}
+          />
+          <ReferenceLine
+            y={0}
+            stroke={isDark ? "rgba(148,163,184,0.35)" : "rgba(100,116,139,0.45)"}
           />
           <Tooltip
             cursor={{ fill: isDark ? "rgba(255,255,255,0.04)" : "rgba(15,23,42,0.04)" }}
@@ -123,7 +129,12 @@ export function EquityBarChart({ points, isDark = true }: EquityBarChartProps) {
               );
             }}
           />
-          <Bar dataKey="value" radius={[10, 10, 4, 4]} maxBarSize={44}>
+          <Bar
+            dataKey="rawPnl"
+            radius={[8, 8, 8, 8]}
+            maxBarSize={44}
+            isAnimationActive={false}
+          >
             {data.map((entry, idx) => (
               <Cell
                 key={idx}
@@ -135,8 +146,8 @@ export function EquityBarChart({ points, isDark = true }: EquityBarChartProps) {
                         ? "#1e293b"
                         : "#cbd5e1"
                       : isDark
-                        ? "rgba(244,63,94,0.35)"
-                        : "rgba(244,63,94,0.5)"
+                        ? "rgba(244,63,94,0.55)"
+                        : "rgba(225,29,72,0.65)"
                 }
               />
             ))}
@@ -177,7 +188,7 @@ export function TradePnlLineChart({
   return (
     <div className="h-56 w-full min-w-0">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 14, right: 12, left: -10, bottom: 2 }}>
+        <LineChart data={data} margin={{ top: 14, right: 12, left: 4, bottom: 2 }}>
           <CartesianGrid
             stroke={isDark ? "rgba(255,255,255,0.05)" : "rgba(15,23,42,0.07)"}
             vertical={false}
@@ -186,6 +197,8 @@ export function TradePnlLineChart({
             dataKey="label"
             axisLine={false}
             tickLine={false}
+            interval={0}
+            padding={{ left: 20, right: 20 }}
             tick={{ fill: "#64748b", fontSize: 11 }}
           />
           <YAxis
@@ -194,7 +207,7 @@ export function TradePnlLineChart({
             tickLine={false}
             tick={{ fill: "#64748b", fontSize: 11 }}
             tickFormatter={formatCompactAxis}
-            width={50}
+            width={54}
           />
           <Tooltip
             content={({ active, payload }) => {
@@ -218,7 +231,8 @@ export function TradePnlLineChart({
             dataKey="cumulativePnl"
             stroke="#38bdf8"
             strokeWidth={2}
-            dot={{ r: 3, fill: "#38bdf8", strokeWidth: 0 }}
+            isAnimationActive={false}
+            dot={{ r: 3.5, fill: "#38bdf8", strokeWidth: 0 }}
             activeDot={{ r: 5, fill: "#7dd3fc" }}
           />
         </LineChart>
@@ -277,7 +291,7 @@ export function WinRateTrendChart({
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           data={trendData}
-          margin={{ top: 10, right: 8, left: -18, bottom: 2 }}
+          margin={{ top: 10, right: 12, left: 4, bottom: 2 }}
         >
           <defs>
             <linearGradient id="winRateGrad" x1="0" y1="0" x2="0" y2="1">
@@ -293,6 +307,8 @@ export function WinRateTrendChart({
             dataKey="label"
             axisLine={false}
             tickLine={false}
+            interval={0}
+            padding={{ left: 20, right: 20 }}
             tick={{ fill: "#64748b", fontSize: 11 }}
           />
           <YAxis
@@ -301,7 +317,7 @@ export function WinRateTrendChart({
             tickLine={false}
             tick={{ fill: "#64748b", fontSize: 11 }}
             tickFormatter={(v) => `${v}%`}
-            width={48}
+            width={46}
           />
           <Tooltip
             content={({ active, payload }) => {

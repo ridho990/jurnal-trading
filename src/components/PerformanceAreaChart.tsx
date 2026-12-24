@@ -108,13 +108,13 @@ export function PerformanceAreaChart({
     );
   }
 
-  // Jika hanya ada 1 titik, tambahkan titik awal 0 agar kurva terlihat jelas.
+  // Tambahkan titik awal 0 jika baru ada 1-2 trade agar kurva mudah dibaca.
   const chartRows =
     points.length === 1
       ? [
           {
             tradeId: 0,
-            symbol: "Start",
+            symbol: "Awal",
             closedAt: points[0].closedAt,
             pnlAmount: 0,
             cumulativePnl: 0,
@@ -137,7 +137,7 @@ export function PerformanceAreaChart({
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           data={chartRows}
-          margin={{ top: 16, right: 12, left: -10, bottom: 4 }}
+          margin={{ top: 16, right: 18, left: 0, bottom: 4 }}
         >
           <defs>
             <linearGradient id="obsidianEquityGrad" x1="0" y1="0" x2="0" y2="1">
@@ -156,6 +156,8 @@ export function PerformanceAreaChart({
             dataKey="label"
             axisLine={false}
             tickLine={false}
+            interval={0}
+            padding={{ left: 20, right: 20 }}
             tick={{ fill: tickColor, fontSize: 11 }}
             dy={8}
           />
@@ -164,7 +166,7 @@ export function PerformanceAreaChart({
             tickLine={false}
             tick={{ fill: tickColor, fontSize: 11 }}
             tickFormatter={formatAxisValue}
-            width={58}
+            width={56}
           />
           <ReferenceLine
             y={0}
@@ -184,9 +186,10 @@ export function PerformanceAreaChart({
             type="monotone"
             dataKey="pnlAmount"
             stroke="#38bdf8"
-            strokeOpacity={0.5}
+            strokeOpacity={0.55}
             strokeWidth={1.5}
             fill="none"
+            isAnimationActive={false}
             dot={false}
             activeDot={{ r: 4, fill: "#38bdf8", strokeWidth: 0 }}
           />
@@ -196,8 +199,9 @@ export function PerformanceAreaChart({
             stroke="#34d399"
             strokeWidth={2.5}
             fill="url(#obsidianEquityGrad)"
+            isAnimationActive={false}
             dot={{
-              r: 3.5,
+              r: 4,
               fill: "#34d399",
               stroke: isDark ? "#081016" : "#ffffff",
               strokeWidth: 2,

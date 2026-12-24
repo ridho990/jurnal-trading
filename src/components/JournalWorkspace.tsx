@@ -22,6 +22,7 @@ import {
   CandlestickChart,
   ChevronRight,
   Download,
+  Gauge,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -31,7 +32,6 @@ import {
   Settings,
   ShieldCheck,
   Sun,
-  TrendingDown,
   TrendingUp,
   Wallet,
   X,
@@ -892,17 +892,25 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
 
             {/* Tablet & Desktop (md+): tabel sleek */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[660px] text-left text-xs">
+              <table
+                className={`w-full text-left text-xs ${
+                  isCompact ? "min-w-0" : "min-w-[660px]"
+                }`}
+              >
                 <thead className="border-b border-[var(--border-subtle)] text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                   <tr>
                     <th className="px-5 py-3">Simbol</th>
-                    <th className="px-3 py-3">Arah</th>
+                    {!isCompact ? <th className="px-3 py-3">Arah</th> : null}
                     <th className="px-3 py-3">Entry → Exit</th>
-                    <th className="px-3 py-3">SL / TP</th>
+                    {!isCompact ? <th className="px-3 py-3">SL / TP</th> : null}
                     <th className="px-3 py-3">R:R</th>
                     <th className="px-3 py-3">PnL</th>
-                    <th className="px-3 py-3">Status</th>
-                    <th className="px-5 py-3 text-right">Aksi</th>
+                    <th className={isCompact ? "px-5 py-3 text-right" : "px-3 py-3"}>
+                      Status
+                    </th>
+                    {!isCompact ? (
+                      <th className="px-5 py-3 text-right">Aksi</th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-subtle)]">
@@ -933,17 +941,19 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                             </p>
                           </button>
                         </td>
-                        <td className="px-3 py-3.5">
-                          <span
-                            className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                              trade.direction === "long"
-                                ? "bg-emerald-500/15 text-emerald-400"
-                                : "bg-rose-500/15 text-rose-400"
-                            }`}
-                          >
-                            {trade.direction === "long" ? "Long" : "Short"}
-                          </span>
-                        </td>
+                        {!isCompact ? (
+                          <td className="px-3 py-3.5">
+                            <span
+                              className={`inline-flex rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                                trade.direction === "long"
+                                  ? "bg-emerald-500/15 text-emerald-400"
+                                  : "bg-rose-500/15 text-rose-400"
+                              }`}
+                            >
+                              {trade.direction === "long" ? "Long" : "Short"}
+                            </span>
+                          </td>
+                        ) : null}
                         <td className="px-3 py-3.5 font-mono tabular-nums text-[var(--text-secondary)]">
                           <span className="font-semibold text-[var(--text-primary)]">
                             {formatNumber(trade.entryPrice, 2)}
@@ -957,15 +967,17 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                             </>
                           ) : null}
                         </td>
-                        <td className="px-3 py-3.5 font-mono tabular-nums">
-                          <span className="text-rose-400">
-                            {formatNumber(trade.stopLoss, 0)}
-                          </span>
-                          <span className="mx-1 text-[var(--text-muted)]">/</span>
-                          <span className="text-emerald-400">
-                            {formatNumber(trade.takeProfit, 0)}
-                          </span>
-                        </td>
+                        {!isCompact ? (
+                          <td className="px-3 py-3.5 font-mono tabular-nums">
+                            <span className="text-rose-400">
+                              {formatNumber(trade.stopLoss, 0)}
+                            </span>
+                            <span className="mx-1 text-[var(--text-muted)]">/</span>
+                            <span className="text-emerald-400">
+                              {formatNumber(trade.takeProfit, 0)}
+                            </span>
+                          </td>
+                        ) : null}
                         <td className="px-3 py-3.5 font-mono font-semibold text-cyan-400 tabular-nums">
                           1:{trade.riskRewardRatio}
                         </td>
@@ -979,7 +991,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                           {trade.status === "closed" ? (
                             <span>
                               {formatSignedPnl(trade.pnlAmount)}
-                              {outcomeMeta ? (
+                              {!isCompact && outcomeMeta ? (
                                 <span className="ml-1.5 font-sans text-[11px] font-medium opacity-80">
                                   {outcomeMeta.label}
                                 </span>
@@ -989,45 +1001,51 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
                             "—"
                           )}
                         </td>
-                        <td className="px-3 py-3.5">
+                        <td
+                          className={
+                            isCompact ? "px-5 py-3.5 text-right" : "px-3 py-3.5"
+                          }
+                        >
                           <span
                             className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusMeta.className}`}
                           >
                             {statusMeta.label}
                           </span>
                         </td>
-                        <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                          {trade.status === "planned" ? (
+                        {!isCompact ? (
+                          <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                            {trade.status === "planned" ? (
+                              <button
+                                type="button"
+                                disabled={!user.emailVerified}
+                                onClick={() =>
+                                  handleQuickStatus(trade.id, "executed")
+                                }
+                                className="mr-1 cursor-pointer rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-400 hover:bg-sky-500/20 disabled:opacity-40"
+                              >
+                                Eksekusi
+                              </button>
+                            ) : null}
+                            {trade.status !== "cancelled" ? (
+                              <button
+                                type="button"
+                                disabled={!user.emailVerified}
+                                onClick={() => openClosePanel(trade)}
+                                className="mr-1 cursor-pointer rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-400 hover:bg-cyan-500/20 disabled:opacity-40"
+                              >
+                                {trade.status === "closed" ? "Edit" : "Hasil"}
+                              </button>
+                            ) : null}
                             <button
                               type="button"
                               disabled={!user.emailVerified}
-                              onClick={() =>
-                                handleQuickStatus(trade.id, "executed")
-                              }
-                              className="mr-1 cursor-pointer rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-400 hover:bg-sky-500/20 disabled:opacity-40"
+                              onClick={() => handleDeleteTrade(trade.id)}
+                              className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium text-rose-400 hover:bg-rose-500/10 disabled:opacity-40"
                             >
-                              Eksekusi
+                              Hapus
                             </button>
-                          ) : null}
-                          {trade.status !== "cancelled" ? (
-                            <button
-                              type="button"
-                              disabled={!user.emailVerified}
-                              onClick={() => openClosePanel(trade)}
-                              className="mr-1 cursor-pointer rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-400 hover:bg-cyan-500/20 disabled:opacity-40"
-                            >
-                              {trade.status === "closed" ? "Edit" : "Hasil"}
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            disabled={!user.emailVerified}
-                            onClick={() => handleDeleteTrade(trade.id)}
-                            className="cursor-pointer rounded-lg px-2 py-1 text-[11px] font-medium text-rose-400 hover:bg-rose-500/10 disabled:opacity-40"
-                          >
-                            Hapus
-                          </button>
-                        </td>
+                          </td>
+                        ) : null}
                       </tr>
                     );
                   })}
@@ -1355,7 +1373,7 @@ export function JournalWorkspace({ initialUser }: JournalWorkspaceProps) {
 
                 <div className="kpi-glow-sky rounded-2xl p-5">
                   <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-sky-400/25 bg-sky-500/15 text-sky-400">
-                    <TrendingDown className="h-4 w-4" />
+                    <Gauge className="h-4 w-4" />
                   </span>
                   <p className="mt-4 text-xs font-medium text-[var(--text-secondary)]">
                     Profit Factor
