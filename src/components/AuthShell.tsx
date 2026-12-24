@@ -2,66 +2,71 @@
  * Komponen wrapper tampilan bersama untuk halaman autentikasi:
  * `/login`, `/register`, dan `/verify-email`.
  *
- * Menjaga tampilan tetap konsisten, fokus, dan responsif di berbagai ukuran layar.
+ * Dirancang ringkas, fokus, dan bersih dalam tema Midnight Obsidian
+ * (dengan dukungan otomatis Light Mode saat class `.light` aktif).
  */
 import Link from "next/link";
+import { TrendingUp } from "lucide-react";
 
 /** Properti untuk komponen `AuthShell`. */
 interface AuthShellProps {
+  /** Judul singkat halaman (contoh: "Masuk" atau "Buat Akun"). */
   title: string;
-  subtitle: string;
+  /** Subjudul opsional yang benar-benar diperlukan saja. */
+  subtitle?: string;
+  /** Isi utama kartu (form atau status verifikasi). */
   children: React.ReactNode;
+  /** Tautan navigasi bawah (contoh: ke halaman daftar / masuk). */
   footer?: React.ReactNode;
 }
 
 /**
- * Merender kartu autentikasi terpusat dengan logo aplikasi di bagian atas.
+ * Merender kartu autentikasi terpusat dengan ambient glow halus dan logo aplikasi.
  *
- * @param props Judul halaman, subjudul, isi form (`children`), dan tautan `footer`.
- * @returns Layout halaman autentikasi.
+ * @param props Konfigurasi judul, subjudul opsional, isi form, dan footer.
+ * @returns Layout halaman autentikasi yang minimal dan responsif.
  */
 export function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-4 py-12">
-      {/* Header logo yang kembali ke halaman beranda */}
+    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-12">
+      {/* Cahaya ambient halus di latar belakang */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-32 left-1/2 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-cyan-500/12 blur-[120px]"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-32 right-1/4 h-[300px] w-[420px] rounded-full bg-indigo-500/10 blur-[110px]"
+      />
+
+      {/* Logo singkat yang mengarah ke beranda */}
       <Link
         href="/"
-        className="mb-8 inline-flex items-center gap-2.5 text-stone-900 transition-opacity hover:opacity-80"
+        className="relative mb-8 inline-flex items-center gap-2.5 text-[var(--text-primary)] transition-opacity hover:opacity-85"
       >
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm">
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M3 3v18h18" />
-            <path d="M7 15l4-4 3 3 6-6" />
-          </svg>
+        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-sky-600 text-slate-950 shadow-[0_0_24px_-6px_rgba(34,211,238,0.7)]">
+          <TrendingUp className="h-5 w-5" strokeWidth={2.5} />
         </span>
-        <span className="text-lg font-bold tracking-tight">Jurnal Trading</span>
+        <span className="text-lg font-bold tracking-tight">Jurnal Saham</span>
       </Link>
 
-      {/* Kartu utama form */}
-      <section className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-7 shadow-sm sm:p-8">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight text-stone-900">
+      {/* Kartu form minimalis */}
+      <section className="obsidian-card relative w-full max-w-[400px] rounded-2xl p-6 sm:p-8">
+        <div className="mb-6 text-center">
+          <h1 className="text-2xl font-bold tracking-tight text-[var(--text-primary)]">
             {title}
           </h1>
-          <p className="mt-1.5 text-sm leading-relaxed text-stone-500">
-            {subtitle}
-          </p>
+          {subtitle ? (
+            <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
+              {subtitle}
+            </p>
+          ) : null}
         </div>
 
         {children}
 
         {footer ? (
-          <div className="mt-6 border-t border-stone-100 pt-5 text-center text-sm text-stone-500">
+          <div className="mt-6 border-t border-[var(--border-subtle)] pt-5 text-center text-sm text-[var(--text-secondary)]">
             {footer}
           </div>
         ) : null}

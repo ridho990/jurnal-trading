@@ -1,25 +1,27 @@
 /**
  * Halaman Login (`/login`).
  *
- * Komponen Client (`"use client"`) karena mengelola state form, validasi UI,
- * serta mengirim request `POST /api/auth/login` menggunakan `fetch`.
+ * Sengaja dibuat sangat ringkas & bersih tanpa informasi teknis yang tidak
+ * dibutuhkan oleh pengguna saat hendak masuk ke akunnya.
  */
 "use client";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthShell } from "@/components/AuthShell";
 
 /**
  * Komponen halaman masuk (login).
  *
- * @returns Form login email dan password.
+ * @returns Form login minimalis berisi email, password, dan tautan ke registrasi.
  */
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -43,15 +45,14 @@ export default function LoginPage() {
       const data = (await response.json()) as { error?: string };
 
       if (!response.ok) {
-        setErrorMessage(data.error ?? "Gagal masuk. Periksa kembali datamu.");
+        setErrorMessage(data.error ?? "Email atau password tidak sesuai.");
         return;
       }
 
-      // Refresh router cache agar Server Component `/journal` membaca cookie JWT baru.
       router.push("/journal");
       router.refresh();
     } catch {
-      setErrorMessage("Tidak dapat terhubung ke server. Coba lagi.");
+      setErrorMessage("Gagal terhubung ke server. Coba lagi.");
     } finally {
       setIsSubmitting(false);
     }
@@ -59,16 +60,15 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      title="Masuk ke akunmu"
-      subtitle="Lanjutkan mencatat rencana dan evaluasi tradingmu. Sesi dilindungi JWT di cookie HttpOnly."
+      title="Masuk"
       footer={
         <>
           Belum punya akun?{" "}
           <Link
             href="/register"
-            className="font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+            className="font-semibold text-cyan-400 transition-colors hover:text-cyan-300 hover:underline"
           >
-            Daftar sekarang
+            Daftar
           </Link>
         </>
       }
@@ -77,7 +77,7 @@ export default function LoginPage() {
         {errorMessage ? (
           <div
             role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-400"
           >
             {errorMessage}
           </div>
@@ -86,7 +86,7 @@ export default function LoginPage() {
         <div>
           <label
             htmlFor="login-email"
-            className="mb-1.5 block text-sm font-medium text-stone-700"
+            className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
           >
             Email
           </label>
@@ -97,37 +97,58 @@ export default function LoginPage() {
             autoComplete="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            placeholder="nama@contoh.com"
-            className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 transition-colors focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+            placeholder="nama@email.com"
+            className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
           />
         </div>
 
         <div>
           <label
             htmlFor="login-password"
-            className="mb-1.5 block text-sm font-medium text-stone-700"
+            className="mb-1.5 block text-xs font-medium text-[var(--text-secondary)]"
           >
             Password
           </label>
-          <input
-            id="login-password"
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Masukkan password kamu"
-            className="w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 transition-colors focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
-          />
+          <div className="relative">
+            <input
+              id="login-password"
+              type={showPassword ? "text" : "password"}
+              required
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="••••••••"
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] py-2.5 pl-3.5 pr-10 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-colors focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/20"
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Sembunyikan password" : "Lihat password"}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-lg p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            >
+              {showPassword ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </button>
+          </div>
         </div>
 
         <button
           id="login-submit-btn"
           type="submit"
           disabled={isSubmitting}
-          className="w-full cursor-pointer rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 shadow-[0_8px_28px_-10px_rgba(34,211,238,0.8)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {isSubmitting ? "Memproses..." : "Masuk"}
+          {isSubmitting ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Memproses...
+            </>
+          ) : (
+            "Masuk"
+          )}
         </button>
       </form>
     </AuthShell>

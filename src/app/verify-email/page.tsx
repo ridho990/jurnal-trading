@@ -3,13 +3,13 @@
  *
  * Saat dibuka, komponen membaca parameter `token` dari URL, lalu otomatis
  * memanggil `POST /api/auth/verify-email`.
- * Komponen `useSearchParams` dibungkus `<Suspense>` sesuai aturan Next.js App Router.
  */
 "use client";
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { AuthShell } from "@/components/AuthShell";
 
 /** Status proses verifikasi yang ditampilkan di antarmuka. */
@@ -29,8 +29,8 @@ function VerifyEmailContent() {
   );
   const [message, setMessage] = useState<string>(
     token
-      ? "Sedang memverifikasi token email kamu..."
-      : "Token verifikasi tidak ditemukan di URL."
+      ? "Memverifikasi email kamu..."
+      : "Token verifikasi tidak ditemukan."
   );
 
   useEffect(() => {
@@ -38,7 +38,7 @@ function VerifyEmailContent() {
 
     let isCancelled = false;
 
-    /** Mengirim token ke endpoint backend untuk diverifikasi dalam transaksi SQLite. */
+    /** Mengirim token ke endpoint backend untuk diverifikasi. */
     async function runVerification() {
       try {
         const response = await fetch("/api/auth/verify-email", {
@@ -61,14 +61,11 @@ function VerifyEmailContent() {
         }
 
         setStatus("success");
-        setMessage(
-          data.message ??
-            "Email berhasil diverifikasi! Sekarang semua fitur Jurnal Trading sudah aktif."
-        );
+        setMessage("Email berhasil diverifikasi.");
       } catch {
         if (isCancelled) return;
         setStatus("error");
-        setMessage("Tidak dapat terhubung ke server. Coba muat ulang halaman.");
+        setMessage("Tidak dapat terhubung ke server.");
       }
     }
 
@@ -80,49 +77,50 @@ function VerifyEmailContent() {
   }, [token]);
 
   return (
-    <AuthShell
-      title="Verifikasi Email"
-      subtitle="Memastikan alamat email yang terdaftar benar-benar milikmu."
-    >
+    <AuthShell title="Verifikasi Email">
       <div className="space-y-5 text-center">
         {status === "loading" ? (
-          <div className="rounded-xl border border-stone-200 bg-stone-50 p-5 text-sm text-stone-600">
-            {message}
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-6 text-sm text-[var(--text-secondary)]">
+            <Loader2 className="h-6 w-6 animate-spin text-cyan-400" />
+            <p>{message}</p>
           </div>
         ) : null}
 
         {status === "success" ? (
           <div
             role="status"
-            className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-sm text-emerald-800"
+            className="flex flex-col items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-6 text-sm text-emerald-300"
           >
-            <p className="font-semibold text-emerald-900">Berhasil Terverifikasi</p>
-            <p className="mt-1 leading-relaxed">{message}</p>
+            <CheckCircle2 className="h-7 w-7 text-emerald-400" />
+            <p className="font-semibold text-[var(--text-primary)]">{message}</p>
           </div>
         ) : null}
 
         {status === "error" ? (
           <div
             role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700"
+            className="flex flex-col items-center gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-6 text-sm text-rose-300"
           >
-            <p className="font-semibold text-rose-900">Verifikasi Gagal</p>
-            <p className="mt-1 leading-relaxed">{message}</p>
+            <AlertCircle className="h-7 w-7 text-rose-400" />
+            <p className="font-semibold text-[var(--text-primary)]">
+              Verifikasi Gagal
+            </p>
+            <p className="text-xs text-[var(--text-secondary)]">{message}</p>
           </div>
         ) : null}
 
         <div className="flex flex-col gap-2.5 sm:flex-row">
           <Link
             href="/journal"
-            className="flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
+            className="flex-1 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-4 py-2.5 text-center text-sm font-semibold text-slate-950 transition-all hover:brightness-110"
           >
-            Buka Jurnal Trading
+            Buka Dashboard
           </Link>
           <Link
             href="/login"
-            className="flex-1 rounded-xl border border-stone-200 bg-white px-4 py-2.5 text-center text-sm font-semibold text-stone-700 transition-colors hover:bg-stone-100"
+            className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] px-4 py-2.5 text-center text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            Ke Halaman Login
+            Masuk
           </Link>
         </div>
       </div>
@@ -139,12 +137,10 @@ export default function VerifyEmailPage() {
   return (
     <Suspense
       fallback={
-        <AuthShell
-          title="Verifikasi Email"
-          subtitle="Memuat status verifikasi..."
-        >
-          <div className="rounded-xl border border-stone-200 bg-stone-50 p-5 text-center text-sm text-stone-500">
-            Menyiapkan halaman...
+        <AuthShell title="Verifikasi Email">
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-input)] p-6 text-sm text-[var(--text-secondary)]">
+            <Loader2 className="h-5 w-5 animate-spin text-cyan-400" />
+            <p>Menyiapkan halaman...</p>
           </div>
         </AuthShell>
       }
