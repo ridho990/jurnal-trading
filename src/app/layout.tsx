@@ -2,7 +2,8 @@
  * Root Layout Next.js (App Router).
  *
  * Komponen ini membungkus seluruh halaman aplikasi, memuat font Google
- * (`Plus Jakarta Sans` dan `JetBrains Mono`), serta mengatur metadata SEO.
+ * (`Plus Jakarta Sans` dan `JetBrains Mono`), serta mengatur metadata SEO
+ * dan script ringan untuk mencegah flash tema Light/Dark saat halaman dimuat.
  */
 import type { Metadata } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
@@ -15,19 +16,31 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   weight: ["400", "500", "600", "700"],
 });
 
-/** Konfigurasi font monospace untuk angka harga, rasio R:R, dan label endpoint API. */
+/** Konfigurasi font monospace untuk angka harga, rasio R:R, dan metrik PnL. */
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains-mono",
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
 });
 
 /** Metadata SEO default untuk semua halaman aplikasi. */
 export const metadata: Metadata = {
-  title: "Jurnal Trading — Perencanaan, Evaluasi & Rekapan (Next.js + Raw SQL)",
+  title: "Jurnal Saham — Perencanaan, Evaluasi & Rekapan Trading",
   description:
-    "Aplikasi Jurnal Trading sederhana dengan Next.js App Router, SQLite (SQL mentah), autentikasi JWT, dan verifikasi email untuk belajar pengembangan backend.",
+    "Aplikasi Jurnal Trading Saham (IDX & US) dengan analitik performa, kalkulator Risk:Reward, chart TradingView, dan rekapan eksekusi.",
 };
+
+/** Script inisialisasi tema sebelum hydration agar tidak berkedip. */
+const THEME_INIT_SCRIPT = `
+  try {
+    const saved = localStorage.getItem('jurnal_saham_theme');
+    if (saved === 'light') {
+      document.documentElement.classList.add('light');
+    } else {
+      document.documentElement.classList.remove('light');
+    }
+  } catch (e) {}
+`;
 
 /** Properti komponen RootLayout. */
 interface RootLayoutProps {
@@ -44,9 +57,13 @@ export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html
       lang="id"
+      suppressHydrationWarning
       className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-stone-50 text-stone-900 antialiased">
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen antialiased">
         {children}
       </body>
     </html>
