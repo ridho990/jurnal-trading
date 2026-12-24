@@ -6,21 +6,23 @@
  * dan script ringan untuk mencegah flash tema Light/Dark saat halaman dimuat.
  */
 import type { Metadata } from "next";
-import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { IBM_Plex_Mono, Inter } from "next/font/google";
 import "./globals.css";
 
-/** Konfigurasi font utama sans-serif untuk teks antarmuka. */
-const plusJakartaSans = Plus_Jakarta_Sans({
+/** Konfigurasi font utama sans-serif (Inter) yang tajam, netral, dan profesional. */
+const inter = Inter({
   subsets: ["latin"],
-  variable: "--font-plus-jakarta",
+  variable: "--font-inter",
   weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
-/** Konfigurasi font monospace untuk angka harga, rasio R:R, dan metrik PnL. */
-const jetbrainsMono = JetBrains_Mono({
+/** Konfigurasi font monospace (IBM Plex Mono) untuk angka harga, rasio R:R, dan metrik PnL. */
+const ibmPlexMono = IBM_Plex_Mono({
   subsets: ["latin"],
-  variable: "--font-jetbrains-mono",
+  variable: "--font-ibm-plex-mono",
   weight: ["400", "500", "600", "700"],
+  display: "swap",
 });
 
 /** Metadata SEO default untuk semua halaman aplikasi. */
@@ -58,7 +60,7 @@ export default function RootLayout({ children }: RootLayoutProps) {
     <html
       lang="id"
       suppressHydrationWarning
-      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
+      className={`${inter.variable} ${ibmPlexMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
