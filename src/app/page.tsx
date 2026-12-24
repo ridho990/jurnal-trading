@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BarChart3, CandlestickChart, ShieldCheck, TrendingUp } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { getCurrentUser } from "@/lib/auth";
 
 /** Daftar ringkas fitur utama Jurnal Saham. */
@@ -70,6 +71,7 @@ export default async function HomePage() {
         </div>
 
         <nav className="flex items-center gap-2.5">
+          <ThemeToggle />
           <Link
             href="/login"
             className="rounded-xl px-4 py-2 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"

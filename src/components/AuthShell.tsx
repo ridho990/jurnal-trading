@@ -7,6 +7,7 @@
  */
 import Link from "next/link";
 import { TrendingUp } from "lucide-react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 /** Properti untuk komponen `AuthShell`. */
 interface AuthShellProps {
@@ -29,6 +30,9 @@ interface AuthShellProps {
 export function AuthShell({ title, subtitle, children, footer }: AuthShellProps) {
   return (
     <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-12">
+      {/* Tombol ganti tema Gelap / Terang di pojok kanan atas */}
+      <ThemeToggle className="fixed right-4 top-4 z-20 sm:right-6 sm:top-6" />
+
       {/* Cahaya ambient halus di latar belakang */}
       <div
         aria-hidden="true"

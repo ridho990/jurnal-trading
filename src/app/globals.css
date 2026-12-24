@@ -170,6 +170,29 @@ html.light .kpi-glow-sky {
     #ffffff;
 }
 
+/* Penyesuaian kontras teks aksen agar tetap tajam di atas latar Light Mode. */
+html.light .text-cyan-300,
+html.light .text-cyan-400 {
+  color: #0e7490;
+}
+html.light .text-emerald-300,
+html.light .text-emerald-400 {
+  color: #047857;
+}
+html.light .text-rose-300,
+html.light .text-rose-400 {
+  color: #be123c;
+}
+html.light .text-amber-400 {
+  color: #b45309;
+}
+html.light .text-sky-400 {
+  color: #0369a1;
+}
+html.light .text-indigo-400 {
+  color: #4338ca;
+}
+
 /** Custom scrollbar ramping agar menyatu dengan tema obsidian. */
 ::-webkit-scrollbar {
   width: 6px;
