@@ -1,47 +1,58 @@
 /**
- * Komponen grafik kurva area modern (`PerformanceAreaChart`).
+ * Komponen grafik kurva ekuitas utama (`PerformanceAreaChart`) berbasis **Recharts**.
  *
- * Menampilkan perkembangan **PnL Kumulatif** (garis teal/emerald dengan gradasi lembut)
- * dan **PnL per Trade** (garis biru indigo tipis) menggunakan SVG murni tanpa
- * library chart berat — dilengkapi hover tooltip gelap bergaya modern.
+ * Menampilkan perkembangan **PnL Kumulatif** (garis emerald/teal dengan area gradasi
+ * halus) dan **PnL per Trade** (garis cyan tipis) lengkap dengan tooltip gelap
+ * interaktif saat kursor diarahkan ke tiap titik trade.
  */
 "use client";
 
-import { useMemo, useState } from "react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import type { EquityCurvePoint } from "@/types";
 
 /** Properti komponen `PerformanceAreaChart`. */
 interface PerformanceAreaChartProps {
   /** Titik-titik data kronologis hasil penutupan trade dari `/api/trades/summary`. */
   points: EquityCurvePoint[];
+  /** Tema warna aktif (`dark` atau `light`) untuk menyesuaikan grid dan label. */
+  isDark?: boolean;
+}
+
+/** Bentuk payload tooltip Recharts yang aman dipakai TypeScript. */
+interface CustomTooltipProps {
+  active?: boolean;
+  payload?: Array<{
+    payload: EquityCurvePoint & { label: string };
+  }>;
 }
 
 /**
- * Mengubah kumpulan koordinat `(x, y)` menjadi path kurva halus cubic Bezier SVG.
+ * Memformat angka PnL ringkas untuk sumbu Y grafik (contoh: 300000 -> 300K).
  *
- * @param coords Daftar koordinat titik data di dalam viewBox SVG.
- * @returns String atribut `d` untuk elemen SVG `<path>`.
+ * @param value Nilai numerik PnL.
+ * @returns String label pendek agar sumbu Y tetap rapi.
  */
-function buildSmoothPath(coords: Array<{ x: number; y: number }>): string {
-  if (coords.length === 0) return "";
-  if (coords.length === 1) {
-    return `M ${coords[0].x} ${coords[0].y}`;
-  }
-
-  let path = `M ${coords[0].x} ${coords[0].y}`;
-  for (let i = 0; i < coords.length - 1; i++) {
-    const p0 = coords[i];
-    const p1 = coords[i + 1];
-    const midX = (p0.x + p1.x) / 2;
-    path += ` C ${midX} ${p0.y}, ${midX} ${p1.y}, ${p1.x} ${p1.y}`;
-  }
-  return path;
+function formatAxisValue(value: number): string {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? "-" : "";
+  if (abs >= 1_000_000) return `${sign}${(abs / 1_000_000).toFixed(1)}M`;
+  if (abs >= 1_000) return `${sign}${(abs / 1_000).toFixed(0)}K`;
+  return String(value);
 }
 
 /**
- * Memformat angka PnL dengan tanda `+` untuk profit.
+ * Memformat nominal PnL lengkap dengan tanda `+` untuk nilai profit.
  */
-function formatPnlLabel(value: number): string {
+function formatSignedPnl(value: number): string {
   const prefix = value > 0 ? "+" : "";
   return `${prefix}${new Intl.NumberFormat("id-ID", {
     maximumFractionDigits: 2,
@@ -49,194 +60,157 @@ function formatPnlLabel(value: number): string {
 }
 
 /**
- * Komponen SVG grafik analitik performa trading.
- *
- * @param props Berisi array `points` dari kurva ekuitas.
- * @returns Grafik garis halus dengan tooltip interaktif saat hover.
+ * Tooltip gelap melayang bergaya referensi untuk kurva ekuitas.
  */
-export function PerformanceAreaChart({ points }: PerformanceAreaChartProps) {
-  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+function EquityTooltip({ active, payload }: CustomTooltipProps) {
+  if (!active || !payload || payload.length === 0) return null;
+  const item = payload[0].payload;
 
-  const width = 640;
-  const height = 220;
-  const padX = 36;
-  const padTop = 26;
-  const padBottom = 34;
-  const plotW = width - padX * 2;
-  const plotH = height - padTop - padBottom;
+  return (
+    <div className="rounded-xl border border-white/15 bg-[#0e1a22]/95 px-3.5 py-2.5 text-xs shadow-xl backdrop-blur">
+      <p className="font-mono text-[11px] text-slate-400">
+        {item.symbol} · {item.closedAt.slice(0, 10)}
+      </p>
+      <p className="mt-1 font-mono text-sm font-bold text-white tabular-nums">
+        Equity: {formatSignedPnl(item.cumulativePnl)}
+      </p>
+      <p
+        className={`mt-0.5 font-mono text-[11px] font-medium tabular-nums ${
+          item.pnlAmount >= 0 ? "text-emerald-400" : "text-rose-400"
+        }`}
+      >
+        Trade: {formatSignedPnl(item.pnlAmount)}
+      </p>
+    </div>
+  );
+}
 
-  const chartData = useMemo(() => {
-    if (points.length === 0) return null;
-
-    const allValues = points.flatMap((p) => [p.cumulativePnl, p.pnlAmount, 0]);
-    const minVal = Math.min(...allValues);
-    const maxVal = Math.max(...allValues);
-    const range = maxVal - minVal || 1;
-
-    const mapX = (idx: number) =>
-      points.length === 1 ? width / 2 : padX + (idx / (points.length - 1)) * plotW;
-    const mapY = (val: number) =>
-      padTop + ((maxVal - val) / range) * plotH;
-
-    const cumCoords = points.map((p, idx) => ({
-      x: mapX(idx),
-      y: mapY(p.cumulativePnl),
-    }));
-    const singleCoords = points.map((p, idx) => ({
-      x: mapX(idx),
-      y: mapY(p.pnlAmount),
-    }));
-
-    const cumLine = buildSmoothPath(cumCoords);
-    const singleLine = buildSmoothPath(singleCoords);
-    const zeroY = mapY(0);
-    const areaPath =
-      cumCoords.length > 1
-        ? `${cumLine} L ${cumCoords[cumCoords.length - 1].x} ${height - padBottom} L ${cumCoords[0].x} ${height - padBottom} Z`
-        : "";
-
-    return { cumCoords, singleCoords, cumLine, singleLine, areaPath, zeroY };
-  }, [plotH, plotW, points]);
-
-  if (!chartData || points.length === 0) {
+/**
+ * Merender grafik kurva ekuitas interaktif menggunakan Recharts.
+ *
+ * @param props Berisi array `points` dan flag tema `isDark`.
+ * @returns Komponen grafik responsif atau state kosong jika belum ada trade tertutup.
+ */
+export function PerformanceAreaChart({
+  points,
+  isDark = true,
+}: PerformanceAreaChartProps) {
+  if (points.length === 0) {
     return (
-      <div className="flex h-56 flex-col items-center justify-center rounded-xl bg-slate-50/70 px-6 text-center">
-        <p className="text-sm font-medium text-slate-600">
-          Belum ada trade yang ditutup
+      <div className="flex h-60 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-input)]/50 px-6 text-center">
+        <p className="text-sm font-medium text-[var(--text-secondary)]">
+          Belum ada posisi yang ditutup
         </p>
-        <p className="mt-1 text-xs text-slate-400">
-          Catat hasil eksekusi (Profit / Minus) untuk melihat kurva analitik di sini.
+        <p className="mt-1 text-xs text-[var(--text-muted)]">
+          Catat hasil eksekusi (Profit / Minus) untuk melihat kurva ekuitas di sini.
         </p>
       </div>
     );
   }
 
-  const activeIndex =
-    hoveredIndex !== null ? hoveredIndex : chartData.cumCoords.length - 1;
-  const activePoint = points[activeIndex];
-  const activeCoord = chartData.cumCoords[activeIndex];
+  // Jika hanya ada 1 titik, tambahkan titik awal 0 agar kurva terlihat jelas.
+  const chartRows =
+    points.length === 1
+      ? [
+          {
+            tradeId: 0,
+            symbol: "Start",
+            closedAt: points[0].closedAt,
+            pnlAmount: 0,
+            cumulativePnl: 0,
+            label: "Awal",
+          },
+          { ...points[0], label: points[0].symbol },
+        ]
+      : points.map((p, idx) => ({
+          ...p,
+          label: `${p.symbol} #${idx + 1}`,
+        }));
+
+  const gridStroke = isDark
+    ? "rgba(255, 255, 255, 0.06)"
+    : "rgba(15, 23, 42, 0.08)";
+  const tickColor = isDark ? "#64748b" : "#64748b";
 
   return (
-    <div className="relative w-full">
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="h-56 w-full overflow-visible"
-        role="img"
-        aria-label="Grafik performa PnL kumulatif dan per trade"
-      >
-        <defs>
-          <linearGradient id="equityAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0d9488" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#0d9488" stopOpacity="0.01" />
-          </linearGradient>
-        </defs>
-
-        {/* Garis referensi nol */}
-        <line
-          x1={padX}
-          y1={chartData.zeroY}
-          x2={width - padX}
-          y2={chartData.zeroY}
-          stroke="#e2e8f0"
-          strokeDasharray="4 4"
-          strokeWidth="1"
-        />
-
-        {/* Area gradasi di bawah kurva PnL kumulatif */}
-        {chartData.areaPath ? (
-          <path d={chartData.areaPath} fill="url(#equityAreaGrad)" />
-        ) : null}
-
-        {/* Kurva PnL per trade (biru indigo tipis) */}
-        <path
-          d={chartData.singleLine}
-          fill="none"
-          stroke="#3b5ccc"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-
-        {/* Kurva PnL kumulatif (teal/emerald utama) */}
-        <path
-          d={chartData.cumLine}
-          fill="none"
-          stroke="#0d9488"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-
-        {/* Titik interaktif & label simbol pada sumbu X */}
-        {chartData.cumCoords.map((coord, idx) => {
-          const isActive = idx === activeIndex;
-          const pt = points[idx];
-          return (
-            <g
-              key={pt.tradeId}
-              className="cursor-pointer"
-              onMouseEnter={() => setHoveredIndex(idx)}
-              onMouseLeave={() => setHoveredIndex(null)}
-            >
-              {/* Hit area transparan yang lebih lebar agar mudah di-hover */}
-              <rect
-                x={coord.x - 24}
-                y={0}
-                width={48}
-                height={height}
-                fill="transparent"
-              />
-              {isActive ? (
-                <>
-                  <circle cx={coord.x} cy={coord.y} r="7" fill="#0d9488" opacity="0.2" />
-                  <circle
-                    cx={coord.x}
-                    cy={coord.y}
-                    r="4.5"
-                    fill="#0d9488"
-                    stroke="#ffffff"
-                    strokeWidth="2"
-                  />
-                </>
-              ) : null}
-              <text
-                x={coord.x}
-                y={height - 10}
-                textAnchor="middle"
-                className={`text-[11px] font-mono ${
-                  isActive ? "fill-slate-900 font-semibold" : "fill-slate-400"
-                }`}
-              >
-                {pt.symbol}
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Tooltip gelap melayang seperti pada referensi UI */}
-        <g
-          transform={`translate(${Math.min(
-            Math.max(activeCoord.x - 62, 8),
-            width - 134
-          )}, ${Math.max(activeCoord.y - 54, 4)})`}
+    <div className="h-64 w-full min-w-0">
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart
+          data={chartRows}
+          margin={{ top: 16, right: 12, left: -10, bottom: 4 }}
         >
-          <rect
-            width="124"
-            height="42"
-            rx="10"
-            fill="#1f2937"
-            className="drop-shadow-md"
+          <defs>
+            <linearGradient id="obsidianEquityGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#2dd4bf" stopOpacity={0.32} />
+              <stop offset="65%" stopColor="#0ea5e9" stopOpacity={0.08} />
+              <stop offset="100%" stopColor="#0ea5e9" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+
+          <CartesianGrid
+            stroke={gridStroke}
+            strokeDasharray="4 4"
+            vertical={false}
           />
-          <text
-            x="12"
-            y="18"
-            className="fill-white text-[12px] font-semibold font-mono"
-          >
-            {formatPnlLabel(activePoint.cumulativePnl)}
-          </text>
-          <text x="12" y="33" className="fill-slate-300 text-[10px]">
-            {activePoint.symbol} ({formatPnlLabel(activePoint.pnlAmount)})
-          </text>
-        </g>
-      </svg>
+          <XAxis
+            dataKey="label"
+            axisLine={false}
+            tickLine={false}
+            tick={{ fill: tickColor, fontSize: 11 }}
+            dy={8}
+          />
+          <YAxis
+            axisLine={false}
+            tickLine={false}
+            tick={{ fill: tickColor, fontSize: 11 }}
+            tickFormatter={formatAxisValue}
+            width={58}
+          />
+          <ReferenceLine
+            y={0}
+            stroke={isDark ? "rgba(148,163,184,0.28)" : "rgba(100,116,139,0.35)"}
+            strokeDasharray="3 3"
+          />
+          <Tooltip
+            content={<EquityTooltip />}
+            cursor={{
+              stroke: isDark
+                ? "rgba(255,255,255,0.22)"
+                : "rgba(15,23,42,0.18)",
+              strokeWidth: 1,
+            }}
+          />
+          <Area
+            type="monotone"
+            dataKey="pnlAmount"
+            stroke="#38bdf8"
+            strokeOpacity={0.5}
+            strokeWidth={1.5}
+            fill="none"
+            dot={false}
+            activeDot={{ r: 4, fill: "#38bdf8", strokeWidth: 0 }}
+          />
+          <Area
+            type="monotone"
+            dataKey="cumulativePnl"
+            stroke="#34d399"
+            strokeWidth={2.5}
+            fill="url(#obsidianEquityGrad)"
+            dot={{
+              r: 3.5,
+              fill: "#34d399",
+              stroke: isDark ? "#081016" : "#ffffff",
+              strokeWidth: 2,
+            }}
+            activeDot={{
+              r: 6,
+              fill: "#2dd4bf",
+              stroke: "#ffffff",
+              strokeWidth: 2,
+            }}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
     </div>
   );
 }
